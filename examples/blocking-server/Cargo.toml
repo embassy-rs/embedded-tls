@@ -1,0 +1,15 @@
+[package]
+name = "tls-server-blocking"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+embedded-tls = { path = "../..", features = ["log", "std", "server", "signature-p256", "key-share-p256"], default-features = false }
+embassy-crypto-rustcrypto = { git = "https://github.com/embassy-rs/embassy", rev = "443643e3291cad2b46d536b708bc2fc8fe2b17ab", features = ["all"] }
+embassy-crypto-rand = { git = "https://github.com/embassy-rs/embassy", rev = "443643e3291cad2b46d536b708bc2fc8fe2b17ab" }
+embedded-io = "0.7"
+embedded-io-adapters = { version = "0.7", features = ["std"] }
+env_logger = "0.10"
+log = "0.4"
+rustls-pemfile = "1"

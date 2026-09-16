@@ -29,9 +29,20 @@ pub struct KeyShareClientHello<'a, const N: usize> {
 impl<'a, const N: usize> KeyShareClientHello<'a, N> {
     pub fn parse(buf: &mut ParseBuffer<'a>) -> Result<Self, ParseError> {
         let len = buf.read_u16()? as usize;
-        Ok(KeyShareClientHello {
-            client_shares: buf.read_list(len, ClientKeyShare::parse)?,
-        })
+        let mut data = buf.slice(len)?;
+        let mut client_shares = Vec::new();
+        while !data.is_empty() {
+            let group_raw = data.read_u16()?;
+            let opaque_len = data.read_u16()? as usize;
+            let opaque = data.slice(opaque_len)?;
+            if let Some(group) = NamedGroup::of(group_raw) {
+                let _ = client_shares.push(ClientKeyShare {
+                    group,
+                    opaque: [opaque.as_slice(), &[]],
+                });
+            }
+        }
+        Ok(KeyShareClientHello { client_shares })
     }
 
     pub fn encode(&self, buf: &mut CryptoBuffer) -> Result<(), TlsError> {
@@ -53,15 +64,7 @@ pub struct ClientKeyShare<'a> {
     pub(crate) opaque: [&'a [u8]; 2],
 }
 
-impl<'a> ClientKeyShare<'a> {
-    pub fn parse(buf: &mut ParseBuffer<'a>) -> Result<Self, ParseError> {
-        let KeyShareEntry { group, opaque } = KeyShareEntry::parse(buf)?;
-        Ok(Self {
-            group,
-            opaque: [opaque, &[]],
-        })
-    }
-
+impl ClientKeyShare<'_> {
     pub fn encode(&self, buf: &mut CryptoBuffer) -> Result<(), TlsError> {
         self.group.encode(buf)?;
 
@@ -72,6 +75,21 @@ impl<'a> ClientKeyShare<'a> {
         })
     }
 }
+
+/// How many key shares a `ClientHello` can carry.
+///
+/// A client offers at most two, one ephemeral key, plus one hybrid when that
+/// feature is enabled, so a client-only build pays for exactly that.
+///
+/// A server has to parse whatever the peer sent rather than what it would have
+/// chosen itself, and stopping early would mean missing a usable share sitting
+/// behind groups the server cannot compute, costing an avoidable
+/// `HelloRetryRequest` round trip.
+#[cfg(not(feature = "server"))]
+pub(crate) const MAX_CLIENT_KEY_SHARES: usize = 2;
+/// See [`MAX_CLIENT_KEY_SHARES`].
+#[cfg(feature = "server")]
+pub(crate) const MAX_CLIENT_KEY_SHARES: usize = 4;
 
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
@@ -140,5 +158,26 @@ mod tests {
         assert_eq!(NamedGroup::Secp256r1, result.group);
         assert_eq!(2, result.opaque.len());
         assert_eq!([0xAA, 0xBB], result.opaque);
+    }
+}
+
+#[cfg(test)]
+mod capacity_tests {
+    use super::*;
+
+    /// A client-only build must not pay for the server's parsing headroom.
+    #[test]
+    #[cfg(not(feature = "server"))]
+    fn then_a_client_only_build_holds_two_key_shares() {
+        const EXPECTED: usize = 2;
+        assert_eq!(MAX_CLIENT_KEY_SHARES, EXPECTED);
+    }
+
+    /// A server must parse what the peer sent, not what it would have chosen.
+    #[test]
+    #[cfg(feature = "server")]
+    fn then_a_server_build_holds_four_key_shares() {
+        const EXPECTED: usize = 4;
+        assert_eq!(MAX_CLIENT_KEY_SHARES, EXPECTED);
     }
 }

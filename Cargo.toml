@@ -48,6 +48,10 @@ openssl = "0.10.44"
 [features]
 default = ["std", "log", "signature-p256", "key-share-p256"]
 
+## Server-side TLS 1.3 support. Off by default: client-only builds should not
+## pay for the server handshake.
+server = []
+
 #! ### Logging
 
 ## Log with the `log` crate.

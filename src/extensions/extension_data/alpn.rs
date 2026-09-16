@@ -65,6 +65,7 @@ mod tests {
 
     #[test]
     fn then_all_offered_protocols_are_retained() {
+        const EXPECTED_COUNT: usize = 5;
         let protocols: [&[u8]; 5] = [b"h2", b"http/1.1", b"spdy/3", b"acme-tls/1", b"mqtt"];
 
         let mut list = AlpnProtocolNameList {
@@ -74,7 +75,6 @@ mod tests {
             list.protocols.push(*protocol).expect("capacity holds 5");
         }
 
-        const EXPECTED_COUNT: usize = 5;
         assert_eq!(list.protocols.len(), EXPECTED_COUNT);
     }
 
