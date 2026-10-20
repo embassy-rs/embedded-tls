@@ -655,6 +655,7 @@ mod server_tests {
     }
 
     #[test]
+    #[cfg(feature = "key-share-x25519")]
     fn then_unusable_key_share_groups_are_not_retained() {
         // P-521 is a group this server cannot compute. Retaining it would let a
         // client fill the key share capacity with groups the server has to

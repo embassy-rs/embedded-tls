@@ -178,7 +178,7 @@ mod fragmented_key_share_tests {
     use std::vec::Vec;
 
     #[test]
-    #[cfg(feature = "server")]
+    #[cfg(all(feature = "server", feature = "key-share-x25519"))]
     fn then_a_trailing_usable_share_survives_bounded_insertion() {
         const EXPECTED: usize = 1;
         let groups = [
