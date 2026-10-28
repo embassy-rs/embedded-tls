@@ -801,7 +801,7 @@ mod tests {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "server"))]
 mod reassembly_tests {
     use super::*;
     use crate::{Aes128GcmSha256, key_schedule::KeySchedule};

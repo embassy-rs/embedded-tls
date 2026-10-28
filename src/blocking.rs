@@ -120,18 +120,18 @@ where
         Ok(())
     }
 
-    /// The handshake logic lives in [`crate::server_handshake`]; this method is
-    /// the blocking I/O driver over it.
+    /// The handshake logic lives in the `server_handshake` module; this method
+    /// is the blocking I/O driver over it.
     ///
     /// On failure the peer is told why with a TLS alert before the error is
     /// returned, so interop problems are diagnosable from the client side.
     #[cfg(feature = "server")]
-    pub fn open_server<Clock>(
+    pub fn open_server<Verifier>(
         &mut self,
-        context: crate::server_config::TlsServerContext<'_, Clock>,
+        context: crate::server_config::TlsServerContext<'_, Verifier>,
     ) -> Result<(), TlsError>
     where
-        Clock: crate::config::TlsClock,
+        Verifier: crate::TlsVerifier<CipherSuite>,
     {
         let result = self.open_server_handshake(context);
 
@@ -176,21 +176,23 @@ where
     }
 
     #[cfg(feature = "server")]
-    fn open_server_handshake<Clock>(
+    fn open_server_handshake<Verifier>(
         &mut self,
-        context: crate::server_config::TlsServerContext<'_, Clock>,
+        context: crate::server_config::TlsServerContext<'_, Verifier>,
     ) -> Result<(), TlsError>
     where
-        Clock: crate::config::TlsClock,
+        Verifier: crate::TlsVerifier<CipherSuite>,
     {
         use crate::server_handshake::{CHANGE_CIPHER_SPEC, ServerHandshake};
 
         let crate::server_config::TlsServerContext {
             config,
             private_key,
-            _clock,
+            mut client_verifier,
         } = context;
-        let mut handshake: ServerHandshake<'_, CipherSuite> = ServerHandshake::new(config);
+        let requires_client_auth = client_verifier.is_some();
+        let mut handshake: ServerHandshake<'_, CipherSuite> =
+            ServerHandshake::new(config, requires_client_auth);
 
         macro_rules! send {
             ($outgoing:expr) => {{
@@ -263,7 +265,11 @@ where
             let record = self
                 .record_reader
                 .read_blocking(&mut self.delegate, self.key_schedule.read_state())?;
-            if handshake.process_client_record::<Clock>(&mut self.key_schedule, record)? {
+            if handshake.process_client_record(
+                &mut self.key_schedule,
+                client_verifier.as_mut(),
+                record,
+            )? {
                 break;
             }
         }
