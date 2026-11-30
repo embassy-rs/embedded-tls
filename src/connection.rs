@@ -66,8 +66,11 @@ where
             app_data.truncate(index + 1);
         };
 
-        let content_type =
-            ContentType::of(*app_data.as_slice().last().unwrap()).ok_or(TlsError::InvalidRecord)?;
+        let content_type = app_data
+            .as_slice()
+            .last()
+            .and_then(|t| ContentType::of(*t))
+            .ok_or(TlsError::InvalidRecord)?;
 
         trace!("Decrypting: content type = {:?}", content_type);
 
@@ -928,5 +931,37 @@ mod tests {
             matches!(result, Err(TlsError::InvalidHandshake)),
             "{result:?}"
         );
+    }
+
+    /// `plaintext` sealed into `buf` under the client's current read key, as the server sends a
+    /// record.
+    fn sealed<'a>(
+        key_schedule: &mut KeySchedule<Suite>,
+        plaintext: &[u8],
+        buf: &'a mut [u8],
+    ) -> ServerRecord<'a, Suite> {
+        let len = plaintext.len() + TAG_LEN;
+        let header = crate::record::RecordHeader::decode([23, 3, 3, 0, len as u8]).unwrap();
+        let read = key_schedule.read_state();
+        let cipher = <<Suite as TlsCipherSuite>::Cipher as TlsAead>::new(read.get_key().unwrap());
+        let (body, rest) = buf.split_at_mut(plaintext.len());
+        body.copy_from_slice(plaintext);
+        let tag = cipher
+            .encrypt(&read.get_nonce().unwrap(), header.data(), body)
+            .unwrap();
+        rest[..TAG_LEN].copy_from_slice(&tag);
+        ServerRecord::ApplicationData(ApplicationData::new(
+            CryptoBuffer::wrap_with_pos(&mut buf[..len], len),
+            header,
+        ))
+    }
+
+    #[test]
+    fn a_record_with_an_empty_plaintext_is_invalid() {
+        let (_, mut key_schedule) = after_server_hello();
+        let mut buf = [0; 32];
+        let record = sealed(&mut key_schedule, &[], &mut buf);
+        let result = decrypt_record(key_schedule.read_state(), record, |_, _| Ok(()));
+        assert!(matches!(result, Err(TlsError::InvalidRecord)), "{result:?}");
     }
 }
