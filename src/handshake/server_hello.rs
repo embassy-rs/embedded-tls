@@ -74,7 +74,7 @@ impl<'a> ServerHello<'a> {
     pub fn calculate_shared_secret(
         &self,
         secret: &SecretKey,
-        #[cfg(feature = "mlkem")] _kem: &DecapsulationKey<MlKem768>,
+        #[cfg(feature = "mlkem")] kem: &DecapsulationKey<MlKem768>,
     ) -> Option<Vec<u8, 64>> {
         let server_key_share = self.key_share()?;
         match server_key_share.group {
@@ -87,13 +87,10 @@ impl<'a> ServerHello<'a> {
             }
             #[cfg(all(not(feature = "x25519"), feature = "mlkem"))]
             NamedGroup::SecP256r1MLKEM768 => {
-                let mut server_public_key_bytes = [0u8; 65];
-                server_public_key_bytes.copy_from_slice(&server_key_share.opaque[..65]);
-                let server_public_key = PublicKey::from_bytes(&server_public_key_bytes);
+                let (pk_bytes, ct_bytes) = server_key_share.opaque.split_at_checked(65)?;
+                let server_public_key = PublicKey::from_sec1(pk_bytes.try_into().ok()?).ok()?;
                 let pubkey_secret = secret.diffie_hellman(&server_public_key).ok()?;
-                let decap_secret = _kem
-                    .decapsulate_slice(&server_key_share.opaque[65..])
-                    .ok()?;
+                let decap_secret = kem.decapsulate_slice(ct_bytes).ok()?;
                 let mut hybrid = Vec::new();
                 hybrid.extend_from_slice(pubkey_secret.as_bytes()).ok()?; // 32 bytes X coordinate
                 hybrid.extend_from_slice(&decap_secret).ok()?;
@@ -108,13 +105,10 @@ impl<'a> ServerHello<'a> {
             }
             #[cfg(all(feature = "x25519", feature = "mlkem"))]
             NamedGroup::X25519MLKEM768 => {
-                let mut server_public_key_bytes = [0u8; 32];
-                server_public_key_bytes.copy_from_slice(&server_key_share.opaque[1088..]);
-                let server_public_key = PublicKey::from_bytes(&server_public_key_bytes);
+                let (ct_bytes, pk_bytes) = server_key_share.opaque.split_at_checked(1088)?;
+                let server_public_key = PublicKey::from_bytes(pk_bytes.try_into().ok()?);
                 let pubkey_secret = secret.diffie_hellman(&server_public_key).ok()?;
-                let decap_secret = _kem
-                    .decapsulate_slice(&server_key_share.opaque[..1088])
-                    .ok()?;
+                let decap_secret = kem.decapsulate_slice(ct_bytes).ok()?;
                 let mut hybrid = Vec::new();
                 hybrid.extend_from_slice(&decap_secret).ok()?;
                 hybrid.extend_from_slice(pubkey_secret.as_bytes()).ok()?;
@@ -124,6 +118,40 @@ impl<'a> ServerHello<'a> {
                 warn!("Unknown group: {:?}", g);
                 None
             }
+        }
+    }
+}
+
+#[cfg(all(test, feature = "mlkem"))]
+mod tests {
+    use super::*;
+    use crate::extensions::extension_data::key_share::KeyShareServerHello;
+    use ml_kem::FromSeed;
+
+    #[test]
+    fn invalid_mlkem_key_share_length_returns_none() {
+        let secret = SecretKey::generate().unwrap();
+        let (kem, _) = MlKem768::from_seed(&[7u8; 64].into());
+        #[cfg(feature = "x25519")]
+        let group = NamedGroup::X25519MLKEM768;
+        #[cfg(not(feature = "x25519"))]
+        let group = NamedGroup::SecP256r1MLKEM768;
+
+        let buf = [0u8; 1200];
+        for len in [0, 64, 1087, 1119, 1121, 1152, 1154] {
+            let mut extensions = Vec::new();
+            let entry = KeyShareEntry {
+                group,
+                opaque: &buf[..len],
+            };
+            extensions
+                .push(ServerHelloExtension::KeyShare(KeyShareServerHello(entry)))
+                .unwrap();
+            assert!(
+                ServerHello { extensions }
+                    .calculate_shared_secret(&secret, &kem)
+                    .is_none()
+            );
         }
     }
 }
