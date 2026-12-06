@@ -199,25 +199,25 @@ where
 
         ClientHelloExtension::KeyShare(KeyShareClientHello {
             client_shares: Vec::from_slice(&[
-                #[cfg(not(feature = "x25519"))]
-                KeyShareEntry {
-                    group: NamedGroup::Secp256r1,
-                    opaque: &public_key,
-                },
                 #[cfg(all(feature = "mlkem", not(feature = "x25519")))]
                 KeyShareEntry {
                     group: NamedGroup::SecP256r1MLKEM768,
                     opaque: &hybrid,
                 },
-                #[cfg(feature = "x25519")]
+                #[cfg(not(feature = "x25519"))]
                 KeyShareEntry {
-                    group: NamedGroup::X25519,
+                    group: NamedGroup::Secp256r1,
                     opaque: &public_key,
                 },
                 #[cfg(all(feature = "mlkem", feature = "x25519"))]
                 KeyShareEntry {
                     group: NamedGroup::X25519MLKEM768,
                     opaque: &hybrid,
+                },
+                #[cfg(feature = "x25519")]
+                KeyShareEntry {
+                    group: NamedGroup::X25519,
+                    opaque: &public_key,
                 },
             ])
             .unwrap(),
@@ -477,6 +477,18 @@ mod tests {
         assert!(
             accepted.iter().all(|&n| n > 0),
             "accepted per kind: {accepted:?}"
+        );
+    }
+
+    // The hybrid group is the client's preference, so the server picks it when it
+    // supports it; listing the classical group first would quietly negotiate X25519.
+    #[cfg(all(feature = "mlkem", feature = "x25519"))]
+    #[test]
+    fn mlkem_group_precedes_classical() {
+        let cfg = TlsConfig::new();
+        assert_eq!(
+            cfg.named_groups.as_slice(),
+            &[NamedGroup::X25519MLKEM768, NamedGroup::X25519]
         );
     }
 }

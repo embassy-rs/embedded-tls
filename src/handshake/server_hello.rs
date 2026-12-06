@@ -74,7 +74,7 @@ impl<'a> ServerHello<'a> {
     pub fn calculate_shared_secret(
         &self,
         secret: &SecretKey,
-        #[cfg(feature = "mlkem")] _kem: &DecapsulationKey,
+        #[cfg(feature = "mlkem")] kem: &DecapsulationKey,
     ) -> Option<Vec<u8, 64>> {
         let server_key_share = self.key_share()?;
         match server_key_share.group {
@@ -94,7 +94,7 @@ impl<'a> ServerHello<'a> {
                 let ciphertext = Ciphertext::from_bytes(
                     server_key_share.opaque.get(65..)?.try_into().ok()?,
                 );
-                let decap_secret = _kem.decapsulate(&ciphertext).ok()?;
+                let decap_secret = kem.decapsulate(&ciphertext).ok()?;
                 let mut hybrid = Vec::new();
                 hybrid.extend_from_slice(pubkey_secret.as_bytes()).ok()?; // 32 bytes X coordinate
                 hybrid.extend_from_slice(decap_secret.as_bytes()).ok()?;
@@ -116,7 +116,7 @@ impl<'a> ServerHello<'a> {
                 let ciphertext = Ciphertext::from_bytes(
                     server_key_share.opaque.get(..1088)?.try_into().ok()?,
                 );
-                let decap_secret = _kem.decapsulate(&ciphertext).ok()?;
+                let decap_secret = kem.decapsulate(&ciphertext).ok()?;
                 let mut hybrid = Vec::new();
                 hybrid.extend_from_slice(decap_secret.as_bytes()).ok()?;
                 hybrid.extend_from_slice(pubkey_secret.as_bytes()).ok()?;
@@ -126,6 +126,43 @@ impl<'a> ServerHello<'a> {
                 warn!("Unknown group: {:?}", g);
                 None
             }
+        }
+    }
+}
+
+#[cfg(all(test, feature = "mlkem"))]
+mod tests {
+    use super::*;
+    use crate::extensions::extension_data::key_share::KeyShareServerHello;
+    use embassy_crypto::ml_kem::DecapsulationKey;
+
+    /// A key share that is too short for the group, or whose classical half has the
+    /// wrong length, is refused rather than panicking on the slice.
+    #[test]
+    fn invalid_mlkem_key_share_length_returns_none() {
+        let secret = SecretKey::generate().unwrap();
+        let kem = DecapsulationKey::from_seed(&[7u8; 64]).unwrap();
+        #[cfg(feature = "x25519")]
+        let group = NamedGroup::X25519MLKEM768;
+        #[cfg(not(feature = "x25519"))]
+        let group = NamedGroup::SecP256r1MLKEM768;
+
+        let buf = [0u8; 1200];
+        for len in [0, 64, 1087, 1119, 1121, 1152, 1154] {
+            let mut extensions = Vec::new();
+            let entry = KeyShareEntry {
+                group,
+                opaque: &buf[..len],
+            };
+            extensions
+                .push(ServerHelloExtension::KeyShare(KeyShareServerHello(entry)))
+                .unwrap();
+            assert!(
+                ServerHello { extensions }
+                    .calculate_shared_secret(&secret, &kem)
+                    .is_none(),
+                "key share of {len} bytes must be refused"
+            );
         }
     }
 }
