@@ -1,10 +1,10 @@
 use crate::config::{Certificate, PrivateKey, TlsCipherSuite, TlsContext};
 use crate::crypto::{TAG_LEN, TlsAead, TlsHash, certificate_verify_message};
-use crate::handshake::{ClientHandshake, ServerHandshake};
+use crate::handshake::{ClientHandshake, HandshakeType, KeyUpdateRequest, ServerHandshake};
 use crate::key_schedule::{KeySchedule, ReadKeySchedule, WriteKeySchedule};
-use crate::record::{ClientRecord, ServerRecord};
+use crate::record::{ClientRecord, ClientRecordHeader, ServerRecord};
 use crate::record_reader::RecordReader;
-use crate::write_buffer::WriteBuffer;
+use crate::write_buffer::{WriteBuffer, WriteBufferBorrowMut};
 use crate::{CertificateVerify, TlsError, TlsVerifier};
 use crate::{
     alert::{Alert, AlertDescription, AlertLevel},
@@ -75,11 +75,19 @@ where
         app_data.truncate(app_data.len() - 1);
 
         let mut buf = ParseBuffer::new(app_data.as_slice());
+        let mut key_update = false;
         match content_type {
             ContentType::Handshake => {
                 // Decode potentially coalesced handshake messages
                 while buf.remaining() > 0 {
                     let inner = ServerHandshake::read(&mut buf, key_schedule.transcript_hash())?;
+                    if let ServerHandshake::KeyUpdate(_) = inner {
+                        // A KeyUpdate must end its record (RFC 8446 section 5.1).
+                        if buf.remaining() > 0 {
+                            return Err(TlsError::InvalidHandshake);
+                        }
+                        key_update = true;
+                    }
                     cb(key_schedule, ServerRecord::Handshake(inner))?;
                 }
             }
@@ -94,11 +102,39 @@ where
             _ => return Err(TlsError::Unimplemented),
         }
         key_schedule.increment_counter();
+        if key_update {
+            key_schedule.update_traffic_secret()?;
+        }
     } else {
         trace!("Not decrypting: content_type = {:?}", record.content_type());
         cb(key_schedule, record)?;
     }
     Ok(())
+}
+
+/// Seals a `KeyUpdate` that requests none in return into the empty `record_write_buf`, and moves
+/// `key_schedule` on to the next key.
+pub(crate) fn seal_key_update<CipherSuite>(
+    record_write_buf: &mut WriteBufferBorrowMut<'_>,
+    key_schedule: &mut WriteKeySchedule<CipherSuite>,
+) -> Result<(), TlsError>
+where
+    CipherSuite: TlsCipherSuite,
+{
+    record_write_buf.start_record(ClientRecordHeader::Handshake(true))?;
+    let key_update = [
+        HandshakeType::KeyUpdate as u8,
+        0,
+        0,
+        1,
+        KeyUpdateRequest::UpdateNotRequested as u8,
+    ];
+    if record_write_buf.append(&key_update) < key_update.len() {
+        return Err(TlsError::EncodeError);
+    }
+    record_write_buf.seal_record(key_schedule)?;
+    key_schedule.increment_counter();
+    key_schedule.update_traffic_secret()
 }
 
 pub(crate) fn encrypt<CipherSuite>(
@@ -924,6 +960,54 @@ mod tests {
             &mut InsecureNoVerify,
             certificate_verify(),
         );
+        assert!(
+            matches!(result, Err(TlsError::InvalidHandshake)),
+            "{result:?}"
+        );
+    }
+
+    /// `plaintext` sealed into `buf` under the client's current read key, as the server sends a
+    /// record.
+    fn sealed<'a>(
+        key_schedule: &mut KeySchedule<Suite>,
+        plaintext: &[u8],
+        buf: &'a mut [u8],
+    ) -> ServerRecord<'a, Suite> {
+        let len = plaintext.len() + TAG_LEN;
+        let header = crate::record::RecordHeader::decode([23, 3, 3, 0, len as u8]).unwrap();
+        let read = key_schedule.read_state();
+        let cipher = <<Suite as TlsCipherSuite>::Cipher as TlsAead>::new(read.get_key().unwrap());
+        let (body, rest) = buf.split_at_mut(plaintext.len());
+        body.copy_from_slice(plaintext);
+        let tag = cipher
+            .encrypt(&read.get_nonce().unwrap(), header.data(), body)
+            .unwrap();
+        rest[..TAG_LEN].copy_from_slice(&tag);
+        ServerRecord::ApplicationData(ApplicationData::new(
+            CryptoBuffer::wrap_with_pos(&mut buf[..len], len),
+            header,
+        ))
+    }
+
+    #[test]
+    fn a_key_update_that_does_not_end_its_record_is_refused() {
+        let (_, mut key_schedule) = after_server_hello();
+        let mut buf = [0; 32];
+        let plaintext = [24, 0, 0, 1, 0, 24, 0, 0, 1, 0, 22];
+        let record = sealed(&mut key_schedule, &plaintext, &mut buf);
+        let result = decrypt_record(key_schedule.read_state(), record, |_, _| Ok(()));
+        assert!(
+            matches!(result, Err(TlsError::InvalidHandshake)),
+            "{result:?}"
+        );
+    }
+
+    #[test]
+    fn a_key_update_with_an_unknown_request_is_refused() {
+        let (_, mut key_schedule) = after_server_hello();
+        let mut buf = [0; 32];
+        let record = sealed(&mut key_schedule, &[24, 0, 0, 1, 2, 22], &mut buf);
+        let result = decrypt_record(key_schedule.read_state(), record, |_, _| Ok(()));
         assert!(
             matches!(result, Err(TlsError::InvalidHandshake)),
             "{result:?}"
