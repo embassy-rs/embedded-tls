@@ -1,6 +1,9 @@
 # Before upgrading check that everything is available on all tier1 targets here:
 # https://rust-lang.github.io/rustup-components-history
+#
+# Pinned so every contributor and CI run builds with the same compiler:
+# embassy (and its `!`-in-type-position usage) needs this version or newer.
 [toolchain]
-channel = "stable"
+channel = "1.100.1"
 components = [ "rustfmt", "clippy" ]
 targets = [ "thumbv7em-none-eabi", "thumbv8m.main-none-eabihf" ]

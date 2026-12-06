@@ -7,8 +7,8 @@ use heapless::Vec;
 use embassy_crypto::p256::SecretKey;
 #[cfg(feature = "x25519")]
 use embassy_crypto::x25519::SecretKey;
-#[cfg(all(feature = "mlkem"))]
-use ml_kem::{DecapsulationKey, FromSeed, KeyExport, MlKem768};
+#[cfg(feature = "mlkem")]
+use embassy_crypto::ml_kem::DecapsulationKey;
 
 use crate::TlsError;
 use crate::buffer::CryptoBuffer;
@@ -37,7 +37,7 @@ where
     cipher_suite: PhantomData<CipherSuite>,
     pub(crate) secret: SecretKey,
     #[cfg(feature = "mlkem")]
-    pub(crate) kem: DecapsulationKey<MlKem768>,
+    pub(crate) kem: DecapsulationKey,
 }
 
 impl<'config, CipherSuite> ClientHello<'config, CipherSuite>
@@ -61,7 +61,7 @@ where
         #[cfg(feature = "mlkem")]
         rng_fill_bytes(&mut kem_seed);
         #[cfg(feature = "mlkem")]
-        let kem = MlKem768::from_seed(&kem_seed.into()).0;
+        let kem = DecapsulationKey::from_seed(&kem_seed).map_err(|_| TlsError::CryptoError)?;
 
         Ok(Self {
             config,
@@ -199,25 +199,25 @@ where
 
         ClientHelloExtension::KeyShare(KeyShareClientHello {
             client_shares: Vec::from_slice(&[
-                #[cfg(not(feature = "x25519"))]
-                KeyShareEntry {
-                    group: NamedGroup::Secp256r1,
-                    opaque: &public_key,
-                },
                 #[cfg(all(feature = "mlkem", not(feature = "x25519")))]
                 KeyShareEntry {
                     group: NamedGroup::SecP256r1MLKEM768,
                     opaque: &hybrid,
                 },
-                #[cfg(feature = "x25519")]
+                #[cfg(not(feature = "x25519"))]
                 KeyShareEntry {
-                    group: NamedGroup::X25519,
+                    group: NamedGroup::Secp256r1,
                     opaque: &public_key,
                 },
                 #[cfg(all(feature = "mlkem", feature = "x25519"))]
                 KeyShareEntry {
                     group: NamedGroup::X25519MLKEM768,
                     opaque: &hybrid,
+                },
+                #[cfg(feature = "x25519")]
+                KeyShareEntry {
+                    group: NamedGroup::X25519,
+                    opaque: &public_key,
                 },
             ])
             .unwrap(),
@@ -477,6 +477,18 @@ mod tests {
         assert!(
             accepted.iter().all(|&n| n > 0),
             "accepted per kind: {accepted:?}"
+        );
+    }
+
+    // The hybrid group is the client's preference, so the server picks it when it
+    // supports it; listing the classical group first would quietly negotiate X25519.
+    #[cfg(all(feature = "mlkem", feature = "x25519"))]
+    #[test]
+    fn mlkem_group_precedes_classical() {
+        let cfg = TlsConfig::new();
+        assert_eq!(
+            cfg.named_groups.as_slice(),
+            &[NamedGroup::X25519MLKEM768, NamedGroup::X25519]
         );
     }
 }

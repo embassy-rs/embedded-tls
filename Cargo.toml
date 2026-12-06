@@ -16,7 +16,7 @@ features = ["webpki", "rustpki", "rsa", "ed25519", "p256", "p384", "x25519", "ml
 rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
-embassy-crypto = { version = "0.1.0", git = "https://github.com/embassy-rs/embassy", rev = "822a76ea91f2c0885c6eb0c65fe91181e31133e1" }
+embassy-crypto = { version = "0.1.0", git = "https://github.com/embassy-rs/embassy", rev = "443643e3291cad2b46d536b708bc2fc8fe2b17ab" }
 portable-atomic = { version = "1.6.0", default-features = false }
 rsa = { version = "0.10.0", default-features = false, features = ["encoding", "pkcs1v15"], optional = true }
 heapless = { version = "0.9", default-features = false }
@@ -26,16 +26,14 @@ embedded-io-adapters = { version = "0.7", optional = true }
 webpki = { package = "rustls-webpki", version = "0.103.16", default-features = false, optional = true }
 pki-types = { package = "rustls-pki-types", version = "1.14", default-features = false, optional = true }
 der = { version = "0.8", features = ["derive", "oid", "heapless"] }
-dhkem = { version = "0.1.0", default-features = false, optional = true }
-ml-kem = { version = "0.3.2", default-features = false, optional = true }
 
 # Logging alternatives
 log = { version = "0.4", optional = true }
 defmt = { version = "1.0.1", optional = true }
 
 [dev-dependencies]
-embassy-crypto-rustcrypto = { version = "0.1.0", git = "https://github.com/embassy-rs/embassy", rev = "822a76ea91f2c0885c6eb0c65fe91181e31133e1", features = ["all"] }
-embassy-crypto-rand = { version = "0.1.0", git = "https://github.com/embassy-rs/embassy", rev = "822a76ea91f2c0885c6eb0c65fe91181e31133e1" }
+embassy-crypto-rustcrypto = { version = "0.1.0", git = "https://github.com/embassy-rs/embassy", rev = "443643e3291cad2b46d536b708bc2fc8fe2b17ab", features = ["all"] }
+embassy-crypto-rand = { version = "0.1.0", git = "https://github.com/embassy-rs/embassy", rev = "443643e3291cad2b46d536b708bc2fc8fe2b17ab" }
 env_logger = "0.11"
 tokio = { version = "1", features = ["full"] }
 mio = { version = "0.8.3", features = ["os-poll", "net"] }
@@ -58,5 +56,7 @@ ed25519 = []
 p256 = []
 p384 = []
 x25519 = []
-mlkem = ["dep:dhkem", "dep:ml-kem"]
+# ML-KEM-768 is served by the `embassy-crypto` `ml_kem` module; link a driver
+# crate (e.g. `embassy-crypto-rustcrypto`) the same way as the other primitives.
+mlkem = []
 exporter = []
