@@ -7,8 +7,8 @@ use heapless::Vec;
 use embassy_crypto::p256::SecretKey;
 #[cfg(feature = "x25519")]
 use embassy_crypto::x25519::SecretKey;
-#[cfg(all(feature = "mlkem"))]
-use ml_kem::{DecapsulationKey, FromSeed, KeyExport, MlKem768};
+#[cfg(feature = "mlkem")]
+use embassy_crypto::ml_kem::DecapsulationKey;
 
 use crate::TlsError;
 use crate::buffer::CryptoBuffer;
@@ -37,7 +37,7 @@ where
     cipher_suite: PhantomData<CipherSuite>,
     pub(crate) secret: SecretKey,
     #[cfg(feature = "mlkem")]
-    pub(crate) kem: DecapsulationKey<MlKem768>,
+    pub(crate) kem: DecapsulationKey,
 }
 
 impl<'config, CipherSuite> ClientHello<'config, CipherSuite>
@@ -61,7 +61,7 @@ where
         #[cfg(feature = "mlkem")]
         rng_fill_bytes(&mut kem_seed);
         #[cfg(feature = "mlkem")]
-        let kem = MlKem768::from_seed(&kem_seed.into()).0;
+        let kem = DecapsulationKey::from_seed(&kem_seed).map_err(|_| TlsError::CryptoError)?;
 
         Ok(Self {
             config,

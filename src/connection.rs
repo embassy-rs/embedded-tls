@@ -22,7 +22,7 @@ use embassy_crypto::p256::SecretKey;
 #[cfg(feature = "x25519")]
 use embassy_crypto::x25519::SecretKey;
 #[cfg(feature = "mlkem")]
-use ml_kem::{DecapsulationKey, MlKem768};
+use embassy_crypto::ml_kem::DecapsulationKey;
 
 use crate::content_types::ContentType;
 use crate::parse_buffer::ParseBuffer;
@@ -142,7 +142,7 @@ where
     secret: Option<SecretKey>,
     certificate_request: Option<CertificateRequest>,
     #[cfg(feature = "mlkem")]
-    kem: Option<DecapsulationKey<MlKem768>>,
+    kem: Option<DecapsulationKey>,
     /// The number of pre-shared key identities the `ClientHello` offered.
     psk_identities: usize,
     server_auth: ServerAuth,
