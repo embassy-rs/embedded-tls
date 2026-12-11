@@ -3,10 +3,11 @@ use core::marker::PhantomData;
 use embassy_crypto::rng_fill_bytes;
 use heapless::Vec;
 
-#[cfg(not(feature = "x25519"))]
-use embassy_crypto::p256::SecretKey;
-#[cfg(feature = "x25519")]
-use embassy_crypto::x25519::SecretKey;
+cfg_select! {
+    feature = "x25519" => { use embassy_crypto::x25519::SecretKey; }
+    feature = "key-share-p384" => { use embassy_crypto::p384::SecretKey; }
+    _ => { use embassy_crypto::p256::SecretKey; }
+}
 #[cfg(feature = "mlkem")]
 use embassy_crypto::ml_kem::DecapsulationKey;
 
@@ -206,7 +207,10 @@ where
                 },
                 #[cfg(not(feature = "x25519"))]
                 KeyShareEntry {
-                    group: NamedGroup::Secp256r1,
+                    group: cfg_select! {
+                        feature = "key-share-p384" => NamedGroup::Secp384r1,
+                        _ => NamedGroup::Secp256r1,
+                    },
                     opaque: &public_key,
                 },
                 #[cfg(all(feature = "mlkem", feature = "x25519"))]
