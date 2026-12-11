@@ -1,7 +1,8 @@
-#[cfg(not(feature = "x25519"))]
-use embassy_crypto::p256::{PublicKey, SecretKey};
-#[cfg(feature = "x25519")]
-use embassy_crypto::x25519::{PublicKey, SecretKey};
+cfg_select! {
+    feature = "x25519" => { use embassy_crypto::x25519::{PublicKey, SecretKey}; }
+    feature = "key-share-p384" => { use embassy_crypto::p384::{PublicKey, SecretKey}; }
+    _ => { use embassy_crypto::p256::{PublicKey, SecretKey}; }
+}
 use heapless::Vec;
 #[cfg(feature = "mlkem")]
 use embassy_crypto::ml_kem::{Ciphertext, DecapsulationKey};
@@ -78,8 +79,15 @@ impl<'a> ServerHello<'a> {
     ) -> Option<Vec<u8, 64>> {
         let server_key_share = self.key_share()?;
         match server_key_share.group {
-            #[cfg(not(feature = "x25519"))]
+            #[cfg(not(any(feature = "x25519", feature = "key-share-p384")))]
             NamedGroup::Secp256r1 => {
+                let server_public_key =
+                    PublicKey::from_sec1(server_key_share.opaque.try_into().ok()?).ok()?;
+                let shared = secret.diffie_hellman(&server_public_key).ok()?;
+                Vec::from_slice(shared.as_bytes()).ok()
+            }
+            #[cfg(feature = "key-share-p384")]
+            NamedGroup::Secp384r1 => {
                 let server_public_key =
                     PublicKey::from_sec1(server_key_share.opaque.try_into().ok()?).ok()?;
                 let shared = secret.diffie_hellman(&server_public_key).ok()?;

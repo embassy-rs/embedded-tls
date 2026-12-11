@@ -17,10 +17,11 @@ use embedded_io_async::{Read as AsyncRead, Write as AsyncWrite};
 
 use crate::application_data::ApplicationData;
 use crate::buffer::CryptoBuffer;
-#[cfg(not(feature = "x25519"))]
-use embassy_crypto::p256::SecretKey;
-#[cfg(feature = "x25519")]
-use embassy_crypto::x25519::SecretKey;
+cfg_select! {
+    feature = "x25519" => { use embassy_crypto::x25519::SecretKey; }
+    feature = "key-share-p384" => { use embassy_crypto::p384::SecretKey; }
+    _ => { use embassy_crypto::p256::SecretKey; }
+}
 #[cfg(feature = "mlkem")]
 use embassy_crypto::ml_kem::DecapsulationKey;
 
@@ -679,7 +680,7 @@ mod tests {
     use super::*;
     use crate::SignatureScheme;
     use crate::config::{Aes128GcmSha256, CertificateVerifyRef, InsecureNoVerify};
-    #[cfg(not(any(feature = "x25519", feature = "mlkem")))]
+    #[cfg(not(any(feature = "x25519", feature = "mlkem", feature = "key-share-p384")))]
     use crate::handshake::server_hello::ServerHello;
 
     type Suite = Aes128GcmSha256;
@@ -834,7 +835,7 @@ mod tests {
 
     /// A `ServerHello` with a P-256 key share from a fresh key, and with a `pre_shared_key`
     /// extension that selects the identity `psk` when it is set.
-    #[cfg(not(any(feature = "x25519", feature = "mlkem")))]
+    #[cfg(not(any(feature = "x25519", feature = "mlkem", feature = "key-share-p384")))]
     fn server_hello(psk: Option<u16>) -> std::vec::Vec<u8> {
         let key = SecretKey::generate()
             .unwrap()
@@ -859,7 +860,7 @@ mod tests {
         hello
     }
 
-    #[cfg(not(any(feature = "x25519", feature = "mlkem")))]
+    #[cfg(not(any(feature = "x25519", feature = "mlkem", feature = "key-share-p384")))]
     fn process_hello(handshake: &mut Handshake<Suite>, bytes: &[u8]) -> Result<State, TlsError> {
         handshake.secret = Some(SecretKey::generate().unwrap());
         let hello = ServerHello::parse(&mut ParseBuffer::new(bytes)).unwrap();
@@ -873,7 +874,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(not(any(feature = "x25519", feature = "mlkem")))]
+    #[cfg(not(any(feature = "x25519", feature = "mlkem", feature = "key-share-p384")))]
     fn a_selected_psk_that_was_not_offered_is_refused() {
         let mut handshake = Handshake::new();
         let result = process_hello(&mut handshake, &server_hello(Some(0)));
@@ -884,7 +885,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(not(any(feature = "x25519", feature = "mlkem")))]
+    #[cfg(not(any(feature = "x25519", feature = "mlkem", feature = "key-share-p384")))]
     fn a_selected_psk_identity_past_the_offered_ones_is_refused() {
         let mut handshake = Handshake::new();
         handshake.psk_identities = 1;
@@ -896,7 +897,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(not(any(feature = "x25519", feature = "mlkem")))]
+    #[cfg(not(any(feature = "x25519", feature = "mlkem", feature = "key-share-p384")))]
     fn a_selected_psk_that_was_offered_authenticates_the_server() {
         let mut handshake = Handshake::new();
         handshake.psk_identities = 2;
@@ -906,7 +907,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(not(any(feature = "x25519", feature = "mlkem")))]
+    #[cfg(not(any(feature = "x25519", feature = "mlkem", feature = "key-share-p384")))]
     fn a_hello_without_a_psk_leaves_the_server_unauthenticated() {
         let mut handshake = Handshake::new();
         handshake.psk_identities = 1;

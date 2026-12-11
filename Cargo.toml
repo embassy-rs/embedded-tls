@@ -59,4 +59,5 @@ x25519 = []
 # ML-KEM-768 is served by the `embassy-crypto` `ml_kem` module; link a driver
 # crate (e.g. `embassy-crypto-rustcrypto`) the same way as the other primitives.
 mlkem = []
+key-share-p384 = []
 exporter = []
