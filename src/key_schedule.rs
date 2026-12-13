@@ -176,8 +176,23 @@ where
         transcript_hash: &CipherSuite::Hash,
     ) -> Result<(), TlsError> {
         let secret = shared.derive_secret(label, ContextType::transcript_hash(transcript_hash))?;
-        let traffic_secret = Hkdf::<CipherSuite::Hash>::from_prk(secret.as_ref())?;
+        self.use_traffic_secret(secret.as_ref())
+    }
 
+    pub fn increment_counter(&mut self) {
+        self.counter = unwrap!(self.counter.checked_add(1));
+    }
+
+    /// Moves to the next traffic secret, key and IV, as defined in RFC 8446 section 7.2.
+    fn update_traffic_secret(&mut self) -> Result<(), TlsError> {
+        let secret = self
+            .traffic_secret
+            .expand_label_hash(b"traffic upd", ContextType::None)?;
+        self.use_traffic_secret(secret.as_ref())
+    }
+
+    fn use_traffic_secret(&mut self, secret: &[u8]) -> Result<(), TlsError> {
+        let traffic_secret = Hkdf::<CipherSuite::Hash>::from_prk(secret)?;
         self.traffic_secret.replace(traffic_secret);
         self.traffic_secret
             .expand_label(b"key", ContextType::None, self.key.as_mut())?;
@@ -185,10 +200,6 @@ where
             .expand_label(b"iv", ContextType::None, &mut self.iv)?;
         self.counter = 0;
         Ok(())
-    }
-
-    pub fn increment_counter(&mut self) {
-        self.counter = unwrap!(self.counter.checked_add(1));
     }
 }
 
@@ -398,6 +409,10 @@ where
         self.state.increment_counter();
     }
 
+    pub(crate) fn update_traffic_secret(&mut self) -> Result<(), TlsError> {
+        self.state.update_traffic_secret()
+    }
+
     pub(crate) fn get_key(&self) -> Result<&KeyArray<CipherSuite>, TlsError> {
         self.state.get_key()
     }
@@ -435,6 +450,10 @@ where
 {
     pub(crate) fn increment_counter(&mut self) {
         self.state.increment_counter();
+    }
+
+    pub(crate) fn update_traffic_secret(&mut self) -> Result<(), TlsError> {
+        self.state.update_traffic_secret()
     }
 
     pub(crate) fn transcript_hash(&mut self) -> &mut CipherSuite::Hash {

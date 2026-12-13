@@ -1,14 +1,19 @@
 use core::ops::Range;
 
 use crate::{
-    TlsError, alert::AlertDescription, common::decrypted_buffer_info::DecryptedBufferInfo,
-    config::TlsCipherSuite, handshake::ServerHandshake, record::ServerRecord,
+    TlsError,
+    alert::AlertDescription,
+    common::decrypted_buffer_info::DecryptedBufferInfo,
+    config::TlsCipherSuite,
+    handshake::{KeyUpdateRequest, ServerHandshake},
+    record::ServerRecord,
 };
 
 pub struct DecryptedReadHandler<'a> {
     pub source_buffer: Range<*const u8>,
     pub buffer_info: &'a mut DecryptedBufferInfo,
     pub is_open: &'a mut bool,
+    pub key_update_requested: &'a mut bool,
 }
 
 impl DecryptedReadHandler<'_> {
@@ -54,6 +59,12 @@ impl DecryptedReadHandler<'_> {
                 // TODO: we should validate extensions and abort. We can do this automatically
                 // as long as the connection is unsplit, however, split connections must be aborted
                 // by the user.
+                Ok(())
+            }
+            ServerRecord::Handshake(ServerHandshake::KeyUpdate(request)) => {
+                if let KeyUpdateRequest::UpdateRequested = request {
+                    *self.key_update_requested = true;
+                }
                 Ok(())
             }
             ServerRecord::Handshake(_) => {

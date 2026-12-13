@@ -2,7 +2,7 @@ use core::sync::atomic::Ordering;
 
 use crate::common::decrypted_buffer_info::DecryptedBufferInfo;
 use crate::common::decrypted_read_handler::DecryptedReadHandler;
-use crate::connection::{Handshake, State, decrypt_record};
+use crate::connection::{Handshake, State, decrypt_record, seal_key_update};
 use crate::flush_policy::FlushPolicy;
 use crate::key_schedule::KeySchedule;
 use crate::key_schedule::{ReadKeySchedule, WriteKeySchedule};
@@ -27,6 +27,7 @@ where
 {
     delegate: Socket,
     opened: AtomicBool,
+    key_update_requested: AtomicBool,
     key_schedule: KeySchedule<CipherSuite>,
     record_reader: RecordReader<'a>,
     record_write_buf: WriteBuffer<'a>,
@@ -62,6 +63,7 @@ where
         Self {
             delegate,
             opened: AtomicBool::new(false),
+            key_update_requested: AtomicBool::new(false),
             key_schedule: KeySchedule::new(),
             record_reader: RecordReader::new(record_read_buf),
             record_write_buf: WriteBuffer::new(record_write_buf),
@@ -138,6 +140,13 @@ where
                 || self.record_write_buf.is_full()
             {
                 self.flush()?;
+                if core::mem::take(self.key_update_requested.get_mut()) {
+                    seal_key_update(
+                        &mut self.record_write_buf.reborrow_mut(),
+                        self.key_schedule.write_state(),
+                    )?;
+                    self.flush()?;
+                }
                 self.record_write_buf
                     .start_record(ClientRecordHeader::ApplicationData)?;
             }
@@ -220,6 +229,7 @@ where
             source_buffer: buf_ptr_range,
             buffer_info: &mut self.decrypted,
             is_open: self.opened.get_mut(),
+            key_update_requested: self.key_update_requested.get_mut(),
         };
         decrypt_record(key_schedule, record, |_key_schedule, record| {
             handler.handle(record)
@@ -271,6 +281,7 @@ where
 
         let reader = TlsReader {
             opened: &self.opened,
+            key_update_requested: &self.key_update_requested,
             delegate: self.delegate.clone(),
             key_schedule: rks,
             record_reader: self.record_reader.reborrow_mut(),
@@ -278,6 +289,7 @@ where
         };
         let writer = TlsWriter {
             opened: &self.opened,
+            key_update_requested: &self.key_update_requested,
             delegate: self.delegate.clone(),
             key_schedule: wks,
             record_write_buf: self.record_write_buf.reborrow_mut(),
@@ -339,6 +351,7 @@ where
     CipherSuite: TlsCipherSuite + 'static,
 {
     opened: &'a AtomicBool,
+    key_update_requested: &'a AtomicBool,
     delegate: Socket,
     key_schedule: &'a mut ReadKeySchedule<CipherSuite>,
     record_reader: RecordReaderBorrowMut<'a>,
@@ -383,10 +396,12 @@ where
             .read_blocking(&mut self.delegate, self.key_schedule)?;
 
         let mut opened = self.opened.load(Ordering::Acquire);
+        let mut key_update_requested = false;
         let mut handler = DecryptedReadHandler {
             source_buffer: buf_ptr_range,
             buffer_info: self.decrypted,
             is_open: &mut opened,
+            key_update_requested: &mut key_update_requested,
         };
         let result = decrypt_record(self.key_schedule, record, |_key_schedule, record| {
             handler.handle(record)
@@ -394,6 +409,9 @@ where
 
         if !opened {
             self.opened.store(false, Ordering::Release);
+        }
+        if key_update_requested {
+            self.key_update_requested.store(true, Ordering::Release);
         }
         result
     }
@@ -404,6 +422,7 @@ where
     CipherSuite: TlsCipherSuite + 'static,
 {
     opened: &'a AtomicBool,
+    key_update_requested: &'a AtomicBool,
     delegate: Socket,
     key_schedule: &'a mut WriteKeySchedule<CipherSuite>,
     record_write_buf: WriteBufferBorrowMut<'a>,
@@ -488,6 +507,10 @@ where
                 || self.record_write_buf.is_full()
             {
                 self.flush()?;
+                if self.key_update_requested.swap(false, Ordering::AcqRel) {
+                    seal_key_update(&mut self.record_write_buf, self.key_schedule)?;
+                    self.flush()?;
+                }
                 self.record_write_buf
                     .start_record(ClientRecordHeader::ApplicationData)?;
             }
