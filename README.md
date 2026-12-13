@@ -4,6 +4,7 @@
 [![crates.io](https://img.shields.io/crates/v/embedded-tls.svg)](https://crates.io/crates/embedded-tls)
 [![docs.rs](https://docs.rs/embedded-tls/badge.svg)](https://docs.rs/embedded-tls)
 [![Matrix](https://img.shields.io/matrix/embassy-rs:matrix.org)](https://matrix.to/#/#embassy-rs:matrix.org)
+[![MemBrowse](https://membrowse.com/badge.svg)](https://membrowse.com/public/embassy-rs/embedded-tls)
 
 This project was originally developed under the `drogue-iot` organization. It has since been
 transferred to [embassy-rs](https://github.com/embassy-rs), which now maintains it.

@@ -1,0 +1,52 @@
+[
+  {
+    "target_name": "stm32h5-eth",
+    "setup_cmd": "rustup toolchain install && rustup target add thumbv8m.main-none-eabihf",
+    "build_cmd": "cd examples/stm32h5 && RUSTFLAGS=\"-C link-arg=-Map=$PWD/target/eth.map\" cargo build --release && mkdir -p target/membrowse-ld && cp \"$(find target/thumbv8m.main-none-eabihf/release/build -path '*embassy-stm32*' -name memory.x | head -n1)\" target/membrowse-ld/memory.x && cp \"$(find target/thumbv8m.main-none-eabihf/release/build -path '*cortex-m-rt*' -name link.x | head -n1)\" target/membrowse-ld/link.x && cp \"$(find \"${CARGO_HOME:-$HOME/.cargo}\" -path '*stm32-metapac*/chips/stm32h563zi/device.x' | head -n1)\" target/membrowse-ld/device.x",
+    "elf": "examples/stm32h5/target/thumbv8m.main-none-eabihf/release/eth",
+    "ld": "examples/stm32h5/target/membrowse-ld/memory.x examples/stm32h5/target/membrowse-ld/link.x",
+    "map_file": "examples/stm32h5/target/eth.map",
+    "linker_vars": "",
+    "skip_sections": ""
+  },
+  {
+    "target_name": "linux-x64-blocking",
+    "setup_cmd": "rustup toolchain install",
+    "build_cmd": "cd examples/blocking && CARGO_PROFILE_RELEASE_DEBUG=true RUSTFLAGS=\"-C link-arg=-Wl,-Map=$PWD/target/blocking.map\" cargo build --release",
+    "elf": "examples/blocking/target/release/ping-std",
+    "ld": "",
+    "map_file": "examples/blocking/target/blocking.map",
+    "linker_vars": "",
+    "skip_sections": ""
+  },
+  {
+    "target_name": "linux-x64-tokio",
+    "setup_cmd": "rustup toolchain install",
+    "build_cmd": "cd examples/tokio && CARGO_PROFILE_RELEASE_DEBUG=true RUSTFLAGS=\"-C link-arg=-Wl,-Map=$PWD/target/tokio.map\" cargo build --release",
+    "elf": "examples/tokio/target/release/ping-tokio",
+    "ld": "",
+    "map_file": "examples/tokio/target/tokio.map",
+    "linker_vars": "",
+    "skip_sections": ""
+  },
+  {
+    "target_name": "linux-x64-tokio-psk",
+    "setup_cmd": "rustup toolchain install",
+    "build_cmd": "cd examples/tokio-psk && CARGO_PROFILE_RELEASE_DEBUG=true RUSTFLAGS=\"-C link-arg=-Wl,-Map=$PWD/target/tokio-psk.map\" cargo build --release",
+    "elf": "examples/tokio-psk/target/release/ping-tokio-psk",
+    "ld": "",
+    "map_file": "examples/tokio-psk/target/tokio-psk.map",
+    "linker_vars": "",
+    "skip_sections": ""
+  },
+  {
+    "target_name": "linux-x64-embassy",
+    "setup_cmd": "rustup toolchain install",
+    "build_cmd": "cd examples/embassy && CARGO_PROFILE_RELEASE_DEBUG=true RUSTFLAGS=\"-C link-arg=-Wl,-Map=$PWD/target/embassy.map\" cargo build --release",
+    "elf": "examples/embassy/target/release/ping-embassy-net",
+    "ld": "",
+    "map_file": "examples/embassy/target/embassy.map",
+    "linker_vars": "",
+    "skip_sections": ""
+  }
+]
