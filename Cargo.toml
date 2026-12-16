@@ -12,7 +12,7 @@ keywords = ["embedded", "async", "tls", "no_std", "network"]
 exclude = [".github", ".cargo"]
 
 [package.metadata.docs.rs]
-features = ["webpki", "rustpki", "rsa", "ed25519", "p256", "p384", "x25519", "mlkem", "exporter"]
+features = ["webpki", "rustpki", "rsa", "ed25519", "p256", "p384", "exporter", "key-share-x25519-mlkem768", "key-share-p256-mlkem768", "key-share-x25519", "key-share-p256", "key-share-p384"]
 rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
@@ -46,7 +46,7 @@ pem-parser = "0.1.1"
 openssl = "0.10.44"
 
 [features]
-default = ["std", "log", "tokio", "p256"]
+default = ["std", "log", "tokio", "p256", "key-share-p256"]
 
 #! ### Logging
 
@@ -81,13 +81,31 @@ rsa = ["dep:rsa"]
 
 #! ### Key exchange
 #!
-#! The client offers a P-256 key share by default. Each group needs an `embassy-crypto` driver.
+#! Each component of a group (ML-KEM-768, X25519, P-256, P-384) needs an `embassy-crypto` driver.
+#!
+#! The handshake fails when the server does not support any of the offered groups. `embedded-tls`
+#! does not implement `HelloRetryRequest` yet, so it sends a share for every offered group, so each
+#! group has a cost in every handshake:
+#!
+#! - Time: the client generates a key for each component, also for the groups the server does not
+#!   select.
+#! - RAM: the client keeps the private keys until the `ServerHello`. An ML-KEM-768 key takes 2400
+#!   bytes.
+#! - `ClientHello` size: it grows by the share size below, and must fit the write buffer.
+#! - Code size: each component links its driver.
+#!
+#! Groups with a common component share its key, so `key-share-p256` is cheap next to
+#! `key-share-p256-mlkem768`. The client prefers the groups in this order:
 
-## Offer an X25519 key share instead of the P-256 one.
-x25519 = []
-## Also offer a hybrid of ML-KEM-768 and the P-256 or X25519 key share.
-mlkem = []
-## Offer a P-384 key share instead of the P-256 one. It cannot be combined with `x25519` or `mlkem`.
+## X25519MLKEM768, a post-quantum hybrid. The share takes 1216 bytes.
+key-share-x25519-mlkem768 = ["_ml-kem-768-key", "_x25519-key"]
+## SecP256r1MLKEM768, a post-quantum hybrid. The share takes 1249 bytes.
+key-share-p256-mlkem768 = ["_ml-kem-768-key", "_p256-key"]
+## X25519. The share takes 32 bytes.
+key-share-x25519 = ["_x25519-key"]
+## P-256 (secp256r1). The share takes 65 bytes.
+key-share-p256 = ["_p256-key"]
+## P-384 (secp384r1). The share takes 97 bytes.
 key-share-p384 = []
 
 #! ### Miscellaneous
@@ -98,3 +116,8 @@ std = ["embedded-io/std", "embedded-io-async/std"]
 tokio = ["embedded-io-adapters/tokio-1"]
 ## Enable [`TlsConnection::export_keying_material`].
 exporter = []
+
+# Internal: set by the key-share features.
+_ml-kem-768-key = []
+_x25519-key = []
+_p256-key = []

@@ -5,7 +5,7 @@ edition = "2021"
 resolver = "2"
 
 [dependencies]
-embedded-tls = { path = "../..", features = ["std", "log", "p256"], default-features = false }
+embedded-tls = { path = "../..", features = ["std", "log", "p256", "key-share-p256"], default-features = false }
 embassy-crypto = { git = "https://github.com/embassy-rs/embassy", rev = "443643e3291cad2b46d536b708bc2fc8fe2b17ab" }
 embassy-crypto-rand = { git = "https://github.com/embassy-rs/embassy", rev = "443643e3291cad2b46d536b708bc2fc8fe2b17ab" }
 embassy-crypto-rustcrypto = { git = "https://github.com/embassy-rs/embassy", rev = "443643e3291cad2b46d536b708bc2fc8fe2b17ab", features = ["all"] }

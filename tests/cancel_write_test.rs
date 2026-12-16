@@ -143,7 +143,7 @@ impl<T: Write> Write for SlowFlush<T> {
 /// inner content type and the 16-byte tag. The flush sweep fails if this is wrong.
 const RECORD_OVERHEAD: usize = 22;
 
-/// A write buffer that holds the largest ClientHello the crate sends, and is smaller than the
+/// A write buffer that holds a ClientHello with one hybrid key share, and is smaller than the
 /// data a test writes, so a write fills a record.
 const SMALL_WRITE_BUFFER: usize = 1536;
 

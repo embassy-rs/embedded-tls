@@ -23,14 +23,14 @@ impl<'a> KeyShareServerHello<'a> {
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct KeyShareClientHello<'a, const N: usize> {
-    pub client_shares: Vec<KeyShareEntry<'a>, N>,
+    pub client_shares: Vec<ClientKeyShare<'a>, N>,
 }
 
 impl<'a, const N: usize> KeyShareClientHello<'a, N> {
     pub fn parse(buf: &mut ParseBuffer<'a>) -> Result<Self, ParseError> {
         let len = buf.read_u16()? as usize;
         Ok(KeyShareClientHello {
-            client_shares: buf.read_list(len, KeyShareEntry::parse)?,
+            client_shares: buf.read_list(len, ClientKeyShare::parse)?,
         })
     }
 
@@ -41,6 +41,36 @@ impl<'a, const N: usize> KeyShareClientHello<'a, N> {
             }
             Ok(())
         })
+    }
+}
+
+/// A `KeyShareEntry` whose `key_exchange` field is the concatenation of two slices, so that the two
+/// keys of a hybrid group need no buffer. The second slice is empty for the other groups.
+#[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(feature = "defmt", derive(defmt::Format))]
+pub struct ClientKeyShare<'a> {
+    pub(crate) group: NamedGroup,
+    pub(crate) opaque: [&'a [u8]; 2],
+}
+
+impl<'a> ClientKeyShare<'a> {
+    pub fn parse(buf: &mut ParseBuffer<'a>) -> Result<Self, ParseError> {
+        let KeyShareEntry { group, opaque } = KeyShareEntry::parse(buf)?;
+        Ok(Self {
+            group,
+            opaque: [opaque, &[]],
+        })
+    }
+
+    pub fn encode(&self, buf: &mut CryptoBuffer) -> Result<(), TlsError> {
+        self.group.encode(buf)?;
+
+        let [first, second] = self.opaque;
+        buf.with_u16_length(|buf| {
+            buf.extend_from_slice(first)?;
+            buf.extend_from_slice(second)
+        })
+        .map_err(|_| TlsError::EncodeError)
     }
 }
 

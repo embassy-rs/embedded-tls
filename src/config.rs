@@ -2,7 +2,6 @@ use crate::TlsError;
 use crate::cipher_suites::CipherSuite;
 use crate::crypto::{TlsAead, TlsHash};
 use crate::extensions::extension_data::signature_algorithms::SignatureScheme;
-use crate::extensions::extension_data::supported_groups::NamedGroup;
 pub use crate::handshake::certificate::{CertificateEntryRef, CertificateRef};
 pub use crate::handshake::certificate_verify::CertificateVerifyRef;
 use heapless::Vec;
@@ -129,7 +128,6 @@ pub struct TlsConfig<'a> {
     pub(crate) alpn_protocols: Option<&'a [&'a [u8]]>,
     pub(crate) psk: Option<(&'a [u8], Vec<&'a [u8], 4>)>,
     pub(crate) signature_schemes: Vec<SignatureScheme, 25>,
-    pub(crate) named_groups: Vec<NamedGroup, 13>,
     pub(crate) max_fragment_length: Option<MaxFragmentLength>,
 }
 
@@ -384,7 +382,6 @@ impl<'a> TlsConfig<'a> {
     pub fn new() -> Self {
         let mut config = Self {
             signature_schemes: Vec::new(),
-            named_groups: Vec::new(),
             max_fragment_length: None,
             psk: None,
             server_name: None,
@@ -412,18 +409,6 @@ impl<'a> TlsConfig<'a> {
         );
         #[cfg(feature = "ed25519")]
         unwrap!(config.signature_schemes.push(SignatureScheme::Ed25519).ok());
-
-        #[cfg(all(not(feature = "x25519"), feature = "mlkem"))]
-        unwrap!(config.named_groups.push(NamedGroup::SecP256r1MLKEM768));
-        #[cfg(not(feature = "x25519"))]
-        unwrap!(config.named_groups.push(cfg_select! {
-            feature = "key-share-p384" => NamedGroup::Secp384r1,
-            _ => NamedGroup::Secp256r1,
-        }));
-        #[cfg(all(feature = "x25519", feature = "mlkem"))]
-        unwrap!(config.named_groups.push(NamedGroup::X25519MLKEM768));
-        #[cfg(feature = "x25519")]
-        unwrap!(config.named_groups.push(NamedGroup::X25519));
 
         config
     }

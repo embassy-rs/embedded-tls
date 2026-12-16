@@ -63,9 +63,6 @@ pub(crate) mod fmt;
 
 use parse_buffer::ParseError;
 pub mod alert;
-#[cfg(all(feature = "key-share-p384", any(feature = "x25519", feature = "mlkem")))]
-compile_error!("`key-share-p384` cannot be combined with `x25519` or `mlkem`");
-
 mod application_data;
 pub mod blocking;
 mod buffer;
@@ -79,6 +76,7 @@ pub mod crypto;
 mod extensions;
 pub mod flush_policy;
 mod handshake;
+mod key_exchange;
 mod key_schedule;
 mod parse_buffer;
 pub mod read_buffer;

@@ -34,6 +34,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `TlsClock::now()` returning `None` means the device does not know the time. Both verifiers then skip the certificate dates, and the `webpki` verifier logs a warning.
 - Renamed `NoClock` to `InsecureIgnoreDates`. `NoClock` remains as a deprecated alias.
 - Renamed `NoVerify` to `InsecureNoVerify`. `NoVerify` remains as a deprecated alias.
+- Added a feature for each key exchange group: `key-share-x25519-mlkem768`, `key-share-p256-mlkem768`, `key-share-x25519`, `key-share-p256` and `key-share-p384`. They can be combined, and the client needs at least one. `key-share-p256` is a default feature: enable a group if `default-features` is off.
 
 ## 0.19.0 - 2026-06-01
 

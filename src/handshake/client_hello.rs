@@ -3,20 +3,12 @@ use core::marker::PhantomData;
 use embassy_crypto::rng_fill_bytes;
 use heapless::Vec;
 
-cfg_select! {
-    feature = "x25519" => { use embassy_crypto::x25519::SecretKey; }
-    feature = "key-share-p384" => { use embassy_crypto::p384::SecretKey; }
-    _ => { use embassy_crypto::p256::SecretKey; }
-}
-#[cfg(feature = "mlkem")]
-use embassy_crypto::ml_kem::DecapsulationKey;
-
 use crate::TlsError;
 use crate::buffer::CryptoBuffer;
 use crate::config::{TlsCipherSuite, TlsConfig};
 use crate::crypto::{ByteArray, TlsHash};
 use crate::extensions::extension_data::alpn::AlpnProtocolNameList;
-use crate::extensions::extension_data::key_share::{KeyShareClientHello, KeyShareEntry};
+use crate::extensions::extension_data::key_share::{ClientKeyShare, KeyShareClientHello};
 use crate::extensions::extension_data::pre_shared_key::PreSharedKeyClientHello;
 use crate::extensions::extension_data::psk_key_exchange_modes::{
     PskKeyExchangeMode, PskKeyExchangeModes,
@@ -27,6 +19,7 @@ use crate::extensions::extension_data::supported_groups::{NamedGroup, SupportedG
 use crate::extensions::extension_data::supported_versions::{SupportedVersionsClientHello, TLS13};
 use crate::extensions::messages::ClientHelloExtension;
 use crate::handshake::{LEGACY_VERSION, Random};
+use crate::key_exchange::{GROUPS, KeyExchange};
 use crate::key_schedule::{HashOutput, WriteKeySchedule};
 
 pub struct ClientHello<'config, CipherSuite>
@@ -36,9 +29,7 @@ where
     pub(crate) config: &'config TlsConfig<'config>,
     random: Random,
     cipher_suite: PhantomData<CipherSuite>,
-    pub(crate) secret: SecretKey,
-    #[cfg(feature = "mlkem")]
-    pub(crate) kem: DecapsulationKey,
+    pub(crate) key_exchange: KeyExchange,
 }
 
 impl<'config, CipherSuite> ClientHello<'config, CipherSuite>
@@ -55,22 +46,13 @@ where
         let mut random = [0; 32];
         rng_fill_bytes(&mut random);
 
-        let secret = SecretKey::generate().map_err(|_| TlsError::CryptoError)?;
-
-        #[cfg(feature = "mlkem")]
-        let mut kem_seed = [0; 64];
-        #[cfg(feature = "mlkem")]
-        rng_fill_bytes(&mut kem_seed);
-        #[cfg(feature = "mlkem")]
-        let kem = DecapsulationKey::from_seed(&kem_seed).map_err(|_| TlsError::CryptoError)?;
+        let key_exchange = KeyExchange::generate().map_err(|_| TlsError::CryptoError)?;
 
         Ok(Self {
             config,
             random,
             cipher_suite: PhantomData,
-            secret,
-            #[cfg(feature = "mlkem")]
-            kem,
+            key_exchange,
         })
     }
 
@@ -117,7 +99,7 @@ where
             }
 
             ClientHelloExtension::SupportedGroups(SupportedGroups {
-                supported_groups: self.config.named_groups.clone(),
+                supported_groups: Vec::from_slice(GROUPS).unwrap(),
             })
             .encode(buf)?;
 
@@ -169,62 +151,47 @@ where
     }
 
     fn encode_key_share(&self, buf: &mut CryptoBuffer<'_>) -> Result<(), TlsError> {
-        #[cfg(not(feature = "x25519"))]
-        let public_key = self
-            .secret
+        #[cfg(feature = "_ml-kem-768-key")]
+        let ml_kem = self.key_exchange.ml_kem.encapsulation_key();
+        #[cfg(feature = "_x25519-key")]
+        let x25519 = self
+            .key_exchange
+            .x25519
+            .public_key()
+            .map_err(|_| TlsError::CryptoError)?;
+        #[cfg(feature = "_p256-key")]
+        let p256 = self
+            .key_exchange
+            .p256
             .public_key()
             .map_err(|_| TlsError::CryptoError)?
             .to_sec1();
-        #[cfg(feature = "x25519")]
-        let public_key = self
-            .secret
+        #[cfg(feature = "key-share-p384")]
+        let p384 = self
+            .key_exchange
+            .p384
             .public_key()
             .map_err(|_| TlsError::CryptoError)?
-            .to_bytes();
+            .to_sec1();
 
-        // concat(pubkey + ek) for SecP256r1MlKem768 (65+1184 = 1249 bytes)
-        #[cfg(all(not(feature = "x25519"), feature = "mlkem"))]
-        let mut hybrid: Vec<u8, 1249> = Vec::new();
-        #[cfg(all(not(feature = "x25519"), feature = "mlkem"))]
-        hybrid.extend_from_slice(&public_key).unwrap();
-        #[cfg(all(not(feature = "x25519"), feature = "mlkem"))]
-        hybrid.extend(self.kem.encapsulation_key().to_bytes());
-
-        // concat(ek + pubkey) for x25519MlKem768 (1184+32 = 1216 bytes)
-        #[cfg(all(feature = "x25519", feature = "mlkem"))]
-        let mut hybrid: Vec<u8, 1216> = Vec::new();
-        #[cfg(all(feature = "x25519", feature = "mlkem"))]
-        hybrid.extend(self.kem.encapsulation_key().to_bytes());
-        #[cfg(all(feature = "x25519", feature = "mlkem"))]
-        hybrid.extend_from_slice(&public_key).unwrap();
-
+        let client_shares = GROUPS.iter().map(|&group| {
+            let opaque: [&[u8]; 2] = match group {
+                #[cfg(feature = "key-share-x25519-mlkem768")]
+                NamedGroup::X25519MLKEM768 => [ml_kem.as_bytes(), x25519.as_bytes()],
+                #[cfg(feature = "key-share-p256-mlkem768")]
+                NamedGroup::SecP256r1MLKEM768 => [&p256, ml_kem.as_bytes()],
+                #[cfg(feature = "key-share-x25519")]
+                NamedGroup::X25519 => [x25519.as_bytes(), &[]],
+                #[cfg(feature = "key-share-p256")]
+                NamedGroup::Secp256r1 => [&p256, &[]],
+                #[cfg(feature = "key-share-p384")]
+                NamedGroup::Secp384r1 => [&p384, &[]],
+                _ => unreachable!("GROUPS has only the groups of the enabled features"),
+            };
+            ClientKeyShare { group, opaque }
+        });
         ClientHelloExtension::KeyShare(KeyShareClientHello {
-            client_shares: Vec::from_slice(&[
-                #[cfg(all(feature = "mlkem", not(feature = "x25519")))]
-                KeyShareEntry {
-                    group: NamedGroup::SecP256r1MLKEM768,
-                    opaque: &hybrid,
-                },
-                #[cfg(not(feature = "x25519"))]
-                KeyShareEntry {
-                    group: cfg_select! {
-                        feature = "key-share-p384" => NamedGroup::Secp384r1,
-                        _ => NamedGroup::Secp256r1,
-                    },
-                    opaque: &public_key,
-                },
-                #[cfg(all(feature = "mlkem", feature = "x25519"))]
-                KeyShareEntry {
-                    group: NamedGroup::X25519MLKEM768,
-                    opaque: &hybrid,
-                },
-                #[cfg(feature = "x25519")]
-                KeyShareEntry {
-                    group: NamedGroup::X25519,
-                    opaque: &public_key,
-                },
-            ])
-            .unwrap(),
+            client_shares: client_shares.collect(),
         })
         .encode(buf)
     }
@@ -276,27 +243,36 @@ fn is_ip_address(name: &str) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::config::Aes128GcmSha256;
     use crate::extensions::ExtensionType;
     use crate::extensions::extension_data::signature_algorithms::SignatureScheme;
 
-    /// The extension types in the `ClientHello` that `config` produces, in order.
-    fn extension_types(config: &TlsConfig) -> std::vec::Vec<u16> {
-        let hello = ClientHello::<Aes128GcmSha256>::new(config).unwrap();
+    /// The type and the data of each extension in the encoded `hello`, in order.
+    pub(crate) fn extensions(
+        hello: &ClientHello<'_, Aes128GcmSha256>,
+    ) -> std::vec::Vec<(u16, std::vec::Vec<u8>)> {
         let mut bytes = [0; 4096];
         let mut buf = CryptoBuffer::wrap(&mut bytes);
         hello.encode(&mut buf).unwrap();
         // The version, random, empty session ID, one cipher suite, one compression method and
         // the extensions' length come first.
-        let mut extensions = &buf.as_slice()[2 + 32 + 1 + 4 + 2 + 2..];
-        let mut types = std::vec::Vec::new();
-        while let [high, low, len_high, len_low, rest @ ..] = extensions {
-            types.push(u16::from_be_bytes([*high, *low]));
-            extensions = &rest[usize::from(u16::from_be_bytes([*len_high, *len_low]))..];
+        let mut rest = &buf.as_slice()[2 + 32 + 1 + 4 + 2 + 2..];
+        let mut extensions = std::vec::Vec::new();
+        while let [high, low, len_high, len_low, tail @ ..] = rest {
+            let len = usize::from(u16::from_be_bytes([*len_high, *len_low]));
+            let (data, tail) = tail.split_at(len);
+            extensions.push((u16::from_be_bytes([*high, *low]), data.to_vec()));
+            rest = tail;
         }
-        types
+        extensions
+    }
+
+    /// The extension types in the `ClientHello` that `config` produces, in order.
+    fn extension_types(config: &TlsConfig) -> std::vec::Vec<u16> {
+        let hello = ClientHello::new(config).unwrap();
+        extensions(&hello).into_iter().map(|(ty, _)| ty).collect()
     }
 
     #[test]
@@ -481,18 +457,6 @@ mod tests {
         assert!(
             accepted.iter().all(|&n| n > 0),
             "accepted per kind: {accepted:?}"
-        );
-    }
-
-    // The hybrid group is the client's preference, so the server picks it when it
-    // supports it; listing the classical group first would quietly negotiate X25519.
-    #[cfg(all(feature = "mlkem", feature = "x25519"))]
-    #[test]
-    fn mlkem_group_precedes_classical() {
-        let cfg = TlsConfig::new();
-        assert_eq!(
-            cfg.named_groups.as_slice(),
-            &[NamedGroup::X25519MLKEM768, NamedGroup::X25519]
         );
     }
 }

@@ -42,7 +42,7 @@ Each signature feature needs an `embassy-crypto` driver linked for its algorithm
 
 The verifier's `TlsClock` gives the time for the certificate dates. `std::time::SystemTime` implements it with the `std` feature. On a device, implement it for a type that reads the device's clock. On a device that does not know the time, use `InsecureIgnoreDates`. The verifier then skips the dates, and every other check still runs.
 
-To move from `pki::CertVerifier`, change the import and the feature. The generics and the constructor are the same, and `CERT_SIZE` can shrink to the server's certificate. To move from the old `webpki` verifier, drop the `alloc` feature, enable a signature feature if `default-features` is off, and enable `rsa` for RSA chains.
+To move from `pki::CertVerifier`, change the import and the feature. The generics and the constructor are the same, and `CERT_SIZE` can shrink to the server's certificate. To move from the old `webpki` verifier, drop the `alloc` feature, enable a signature feature and a key share feature if `default-features` is off, and enable `rsa` for RSA chains.
 
 ## Community
 
