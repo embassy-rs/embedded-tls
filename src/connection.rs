@@ -328,7 +328,7 @@ where
         let tx = tx_buf.write_record(
             &ClientRecord::Alert(Alert { level, description }, false),
             write_key_schedule,
-            Some(read_key_schedule),
+            read_key_schedule,
         )?;
 
         respond_blocking(tx, transport, key_schedule)?;
@@ -370,7 +370,7 @@ where
         let tx = tx_buf.write_record(
             &ClientRecord::Alert(Alert { level, description }, false),
             write_key_schedule,
-            Some(read_key_schedule),
+            read_key_schedule,
         )?;
 
         respond(tx, transport, key_schedule).await?;
@@ -415,7 +415,7 @@ where
     handshake.psk_identities = config.psk.as_ref().map_or(0, |p| p.1.len());
     let (write_key_schedule, read_key_schedule) = key_schedule.as_split();
     let client_hello = ClientRecord::client_hello(config)?;
-    let slice = tx_buf.write_record(&client_hello, write_key_schedule, Some(read_key_schedule))?;
+    let slice = tx_buf.write_record(&client_hello, write_key_schedule, read_key_schedule)?;
 
     if let ClientRecord::Handshake(ClientHandshake::ClientHello(client_hello), _) = client_hello {
         handshake.key_exchange.replace(client_hello.key_exchange);
@@ -565,7 +565,7 @@ where
         .write_record(
             &ClientRecord::Handshake(ClientHandshake::ClientCert(certificate), true),
             write_key_schedule,
-            Some(read_key_schedule),
+            read_key_schedule,
         )
         .map(|slice| (next_state, slice))
 }
@@ -617,7 +617,7 @@ where
     let (write_key_schedule, read_key_schedule) = key_schedule.as_split();
 
     buffer
-        .write_record(&record, write_key_schedule, Some(read_key_schedule))
+        .write_record(&record, write_key_schedule, read_key_schedule)
         .map(|slice| (result, slice))
 }
 
@@ -637,7 +637,7 @@ where
     buffer.write_record(
         &ClientRecord::Handshake(ClientHandshake::Finished(client_finished), true),
         write_key_schedule,
-        Some(read_key_schedule),
+        read_key_schedule,
     )
 }
 
