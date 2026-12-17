@@ -1,6 +1,7 @@
 use crate::config::{Certificate, PrivateKey, TlsCipherSuite, TlsContext};
 use crate::crypto::{TAG_LEN, TlsAead, TlsHash, certificate_verify_message};
 use crate::handshake::{ClientHandshake, ServerHandshake};
+use crate::key_exchange::KeyExchange;
 use crate::key_schedule::{KeySchedule, ReadKeySchedule, WriteKeySchedule};
 use crate::record::{ClientRecord, ServerRecord};
 use crate::record_reader::RecordReader;
@@ -17,14 +18,6 @@ use embedded_io_async::{Read as AsyncRead, Write as AsyncWrite};
 
 use crate::application_data::ApplicationData;
 use crate::buffer::CryptoBuffer;
-cfg_select! {
-    feature = "x25519" => { use embassy_crypto::x25519::SecretKey; }
-    feature = "key-share-p384" => { use embassy_crypto::p384::SecretKey; }
-    _ => { use embassy_crypto::p256::SecretKey; }
-}
-#[cfg(feature = "mlkem")]
-use embassy_crypto::ml_kem::DecapsulationKey;
-
 use crate::content_types::ContentType;
 use crate::parse_buffer::ParseBuffer;
 
@@ -140,10 +133,8 @@ where
     CipherSuite: TlsCipherSuite,
 {
     traffic_hash: Option<CipherSuite::Hash>,
-    secret: Option<SecretKey>,
+    key_exchange: Option<KeyExchange>,
     certificate_request: Option<CertificateRequest>,
-    #[cfg(feature = "mlkem")]
-    kem: Option<DecapsulationKey>,
     /// The number of pre-shared key identities the `ClientHello` offered.
     psk_identities: usize,
     server_auth: ServerAuth,
@@ -156,10 +147,8 @@ where
     pub fn new() -> Handshake<CipherSuite> {
         Handshake {
             traffic_hash: None,
-            secret: None,
+            key_exchange: None,
             certificate_request: None,
-            #[cfg(feature = "mlkem")]
-            kem: None,
             psk_identities: 0,
             server_auth: ServerAuth::None,
         }
@@ -429,9 +418,7 @@ where
     let slice = tx_buf.write_record(&client_hello, write_key_schedule, Some(read_key_schedule))?;
 
     if let ClientRecord::Handshake(ClientHandshake::ClientHello(client_hello), _) = client_hello {
-        handshake.secret.replace(client_hello.secret);
-        #[cfg(feature = "mlkem")]
-        handshake.kem.replace(client_hello.kem);
+        handshake.key_exchange.replace(client_hello.key_exchange);
         Ok((State::ServerHello, slice))
     } else {
         Err(TlsError::EncodeError)
@@ -450,15 +437,12 @@ where
         ServerRecord::Handshake(server_handshake) => match server_handshake {
             ServerHandshake::ServerHello(server_hello) => {
                 trace!("********* ServerHello");
-                let secret = handshake.secret.take().ok_or(TlsError::InvalidHandshake)?;
-                #[cfg(feature = "mlkem")]
-                let kem = handshake.kem.take().ok_or(TlsError::InvalidHandshake)?;
+                let key_exchange = handshake
+                    .key_exchange
+                    .take()
+                    .ok_or(TlsError::InvalidHandshake)?;
                 let shared = server_hello
-                    .calculate_shared_secret(
-                        &secret,
-                        #[cfg(feature = "mlkem")]
-                        &kem,
-                    )
+                    .calculate_shared_secret(&key_exchange)
                     .ok_or(TlsError::InvalidKeyShare)?;
                 if let Some(selected) = server_hello.selected_psk_identity() {
                     // (RFC 8446, Section 4.2.11)
@@ -680,7 +664,7 @@ mod tests {
     use super::*;
     use crate::SignatureScheme;
     use crate::config::{Aes128GcmSha256, CertificateVerifyRef, InsecureNoVerify};
-    #[cfg(not(any(feature = "x25519", feature = "mlkem", feature = "key-share-p384")))]
+    #[cfg(feature = "key-share-p256")]
     use crate::handshake::server_hello::ServerHello;
 
     type Suite = Aes128GcmSha256;
@@ -835,9 +819,9 @@ mod tests {
 
     /// A `ServerHello` with a P-256 key share from a fresh key, and with a `pre_shared_key`
     /// extension that selects the identity `psk` when it is set.
-    #[cfg(not(any(feature = "x25519", feature = "mlkem", feature = "key-share-p384")))]
+    #[cfg(feature = "key-share-p256")]
     fn server_hello(psk: Option<u16>) -> std::vec::Vec<u8> {
-        let key = SecretKey::generate()
+        let key = embassy_crypto::p256::SecretKey::generate()
             .unwrap()
             .public_key()
             .unwrap()
@@ -860,9 +844,9 @@ mod tests {
         hello
     }
 
-    #[cfg(not(any(feature = "x25519", feature = "mlkem", feature = "key-share-p384")))]
+    #[cfg(feature = "key-share-p256")]
     fn process_hello(handshake: &mut Handshake<Suite>, bytes: &[u8]) -> Result<State, TlsError> {
-        handshake.secret = Some(SecretKey::generate().unwrap());
+        handshake.key_exchange = Some(KeyExchange::generate().unwrap());
         let hello = ServerHello::parse(&mut ParseBuffer::new(bytes)).unwrap();
         let mut key_schedule = KeySchedule::new();
         key_schedule.initialize_early_secret(None).unwrap();
@@ -874,7 +858,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(not(any(feature = "x25519", feature = "mlkem", feature = "key-share-p384")))]
+    #[cfg(feature = "key-share-p256")]
     fn a_selected_psk_that_was_not_offered_is_refused() {
         let mut handshake = Handshake::new();
         let result = process_hello(&mut handshake, &server_hello(Some(0)));
@@ -885,7 +869,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(not(any(feature = "x25519", feature = "mlkem", feature = "key-share-p384")))]
+    #[cfg(feature = "key-share-p256")]
     fn a_selected_psk_identity_past_the_offered_ones_is_refused() {
         let mut handshake = Handshake::new();
         handshake.psk_identities = 1;
@@ -897,7 +881,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(not(any(feature = "x25519", feature = "mlkem", feature = "key-share-p384")))]
+    #[cfg(feature = "key-share-p256")]
     fn a_selected_psk_that_was_offered_authenticates_the_server() {
         let mut handshake = Handshake::new();
         handshake.psk_identities = 2;
@@ -907,7 +891,7 @@ mod tests {
     }
 
     #[test]
-    #[cfg(not(any(feature = "x25519", feature = "mlkem", feature = "key-share-p384")))]
+    #[cfg(feature = "key-share-p256")]
     fn a_hello_without_a_psk_leaves_the_server_unauthenticated() {
         let mut handshake = Handshake::new();
         handshake.psk_identities = 1;

@@ -14,6 +14,7 @@ use crate::extensions::{
     },
     extension_group_macro::extension_group,
 };
+use crate::key_exchange::GROUPS;
 
 // Source: https://www.rfc-editor.org/rfc/rfc8446#section-4.2 table, rows marked with CH
 extension_group! {
@@ -22,7 +23,7 @@ extension_group! {
         SupportedVersions(SupportedVersionsClientHello<1>),
         SignatureAlgorithms(SignatureAlgorithms<25>),
         SupportedGroups(SupportedGroups<13>),
-        KeyShare(KeyShareClientHello<'a, 2>),
+        KeyShare(KeyShareClientHello<'a, { GROUPS.len() }>),
         PreSharedKey(PreSharedKeyClientHello<'a, 4>),
         PskKeyExchangeModes(PskKeyExchangeModes<4>),
         SignatureAlgorithmsCert(SignatureAlgorithmsCert<25>),
