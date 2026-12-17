@@ -35,10 +35,11 @@ impl<'a> CertificateVerifyRef<'a> {
 // RSA2048 -> 256 bytes
 // RSA3072 -> 384 bytee
 // RSA4096 -> 512 bytes
-#[cfg(feature = "rsa")]
-const SIGNATURE_SIZE: usize = 512;
-#[cfg(not(feature = "rsa"))]
-const SIGNATURE_SIZE: usize = 104;
+const SIGNATURE_SIZE: usize = if cfg!(feature = "signature-rsa") {
+    512
+} else {
+    104
+};
 
 #[derive(Debug)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]

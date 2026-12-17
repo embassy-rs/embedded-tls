@@ -1,4 +1,4 @@
-#![cfg(feature = "p256")]
+#![cfg(feature = "signature-p256")]
 
 use embedded_io_adapters::tokio_1::FromTokio;
 use rustls::server::AllowAnyAuthenticatedClient;

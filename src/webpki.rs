@@ -1,11 +1,11 @@
 #[cfg(not(any(
-    feature = "p256",
-    feature = "p384",
-    feature = "ed25519",
-    feature = "rsa"
+    feature = "signature-p256",
+    feature = "signature-p384",
+    feature = "signature-ed25519",
+    feature = "signature-rsa"
 )))]
 compile_error!(
-    "the `webpki` feature needs at least one signature algorithm feature: `p256`, `p384`, `ed25519` or `rsa`"
+    "the `webpki` feature needs at least one signature algorithm feature: `signature-p256`, `signature-p384`, `signature-ed25519` or `signature-rsa`"
 );
 
 use crate::TlsError;
@@ -28,8 +28,9 @@ mod algorithms;
 
 /// Verifies the server's certificate chain with rustls-webpki.
 ///
-/// Signatures are checked through embassy-crypto, for the algorithms that the `p256`,
-/// `p384` and `ed25519` features enable, and through the `rsa` crate with the `rsa` feature.
+/// Signatures are checked through embassy-crypto, for the algorithms that the `signature-p256`,
+/// `signature-p384` and `signature-ed25519` features enable, and through the `rsa` crate with the
+/// `signature-rsa` feature.
 /// The server's first certificate is its own, and the rest are intermediates in any order.
 /// rustls-webpki builds a path through at most six intermediates.
 ///
@@ -126,17 +127,17 @@ fn algorithm(
     scheme: SignatureScheme,
 ) -> Result<&'static dyn SignatureVerificationAlgorithm, TlsError> {
     match scheme {
-        #[cfg(feature = "p256")]
+        #[cfg(feature = "signature-p256")]
         SignatureScheme::EcdsaSecp256r1Sha256 => Ok(&algorithms::ECDSA_P256_SHA256),
-        #[cfg(feature = "p384")]
+        #[cfg(feature = "signature-p384")]
         SignatureScheme::EcdsaSecp384r1Sha384 => Ok(&algorithms::ECDSA_P384_SHA384),
-        #[cfg(feature = "ed25519")]
+        #[cfg(feature = "signature-ed25519")]
         SignatureScheme::Ed25519 => Ok(&algorithms::ED25519),
-        #[cfg(feature = "rsa")]
+        #[cfg(feature = "signature-rsa")]
         SignatureScheme::RsaPssRsaeSha256 => Ok(&algorithms::RSA_PSS_SHA256),
-        #[cfg(feature = "rsa")]
+        #[cfg(feature = "signature-rsa")]
         SignatureScheme::RsaPssRsaeSha384 => Ok(&algorithms::RSA_PSS_SHA384),
-        #[cfg(feature = "rsa")]
+        #[cfg(feature = "signature-rsa")]
         SignatureScheme::RsaPssRsaeSha512 => Ok(&algorithms::RSA_PSS_SHA512),
         _ => Err(TlsError::InvalidSignatureScheme),
     }
@@ -280,7 +281,11 @@ fn verify_certificate(
 mod cert_verifier_tests {
     use super::*;
     use crate::config::{Aes128GcmSha256, InsecureIgnoreDates};
-    #[cfg(any(feature = "p256", feature = "p384", feature = "rsa"))]
+    #[cfg(any(
+        feature = "signature-p256",
+        feature = "signature-p384",
+        feature = "signature-rsa"
+    ))]
     use openssl::hash::MessageDigest;
     use openssl::pkey::{PKey, Private};
     use openssl::sign::Signer;
@@ -348,7 +353,11 @@ mod cert_verifier_tests {
     }
 
     /// Signs the `CertificateVerify` content with `digest`, and with RSA-PKCS#1 for an RSA key.
-    #[cfg(any(feature = "p256", feature = "p384", feature = "rsa"))]
+    #[cfg(any(
+        feature = "signature-p256",
+        feature = "signature-p384",
+        feature = "signature-rsa"
+    ))]
     fn sign(key: &PKey<Private>, digest: MessageDigest) -> std::vec::Vec<u8> {
         let mut signer = Signer::new(digest, key).unwrap();
         signer.sign_oneshot_to_vec(&signed_content()).unwrap()
@@ -372,7 +381,11 @@ mod cert_verifier_tests {
     }
 
     /// Verifies `server_cert` against `ca` with the last byte of its signature changed.
-    #[cfg(any(feature = "rsa", feature = "p384", feature = "ed25519"))]
+    #[cfg(any(
+        feature = "signature-rsa",
+        feature = "signature-p384",
+        feature = "signature-ed25519"
+    ))]
     fn verify_with_a_changed_signature(
         ca: &[u8],
         mut server_cert: std::vec::Vec<u8>,
@@ -525,10 +538,10 @@ mod cert_verifier_tests {
         }
     }
 
-    /// `ca-cert.pem` and the certificates it issued use P-256 keys. Without `p256` the verifier
-    /// refuses every chain from them, so a test that expects a refusal would pass for the wrong
-    /// reason.
-    #[cfg(feature = "p256")]
+    /// `ca-cert.pem` and the certificates it issued use P-256 keys. Without `signature-p256` the
+    /// verifier refuses every chain from them, so a test that expects a refusal would pass for the
+    /// wrong reason.
+    #[cfg(feature = "signature-p256")]
     mod p256 {
         use super::*;
 
@@ -741,7 +754,7 @@ mod cert_verifier_tests {
         }
     }
 
-    #[cfg(feature = "p384")]
+    #[cfg(feature = "signature-p384")]
     mod p384 {
         use super::*;
 
@@ -787,7 +800,7 @@ mod cert_verifier_tests {
         }
     }
 
-    #[cfg(feature = "ed25519")]
+    #[cfg(feature = "signature-ed25519")]
     mod ed25519 {
         use super::*;
 
@@ -825,7 +838,7 @@ mod cert_verifier_tests {
         }
     }
 
-    #[cfg(feature = "rsa")]
+    #[cfg(feature = "signature-rsa")]
     mod rsa {
         use super::*;
         use openssl::rsa::Padding;

@@ -8,9 +8,9 @@
 
 use core::fmt::Debug;
 
-#[cfg(any(feature = "p256", feature = "p384", test))]
+#[cfg(any(feature = "signature-p256", feature = "signature-p384", test))]
 use der::Encode;
-#[cfg(any(feature = "p256", feature = "p384", test))]
+#[cfg(any(feature = "signature-p256", feature = "signature-p384", test))]
 use der::asn1::UintRef;
 use der::asn1::{AnyRef, BitStringRef, OctetStringRef};
 use der::{Decode, Sequence};
@@ -249,7 +249,7 @@ impl<H: TlsHash> Hkdf<H> {
 
 /// `ECDSA-Sig-Value` (RFC 3279 section 2.2.3): the encoding of ECDSA signatures in
 /// both TLS `CertificateVerify` messages and X.509 certificates.
-#[cfg(any(feature = "p256", feature = "p384", test))]
+#[cfg(any(feature = "signature-p256", feature = "signature-p384", test))]
 #[derive(Sequence)]
 struct EcdsaSigValue<'a> {
     r: UintRef<'a>,
@@ -271,7 +271,7 @@ struct EcPrivateKey<'a> {
 #[cfg(any(
     all(
         any(feature = "rustpki", feature = "webpki"),
-        any(feature = "p256", feature = "p384")
+        any(feature = "signature-p256", feature = "signature-p384")
     ),
     test
 ))]
@@ -289,7 +289,7 @@ fn uint_to_array<const N: usize>(value: UintRef<'_>) -> Result<[u8; N], TlsError
 #[cfg(any(
     all(
         any(feature = "rustpki", feature = "webpki"),
-        any(feature = "p256", feature = "p384")
+        any(feature = "signature-p256", feature = "signature-p384")
     ),
     test
 ))]
@@ -301,7 +301,7 @@ pub(crate) fn ecdsa_signature_from_der<const N: usize>(
 }
 
 /// Encode an ECDSA signature `(r, s)` as a DER `ECDSA-Sig-Value`.
-#[cfg(any(feature = "p256", feature = "p384", test))]
+#[cfg(any(feature = "signature-p256", feature = "signature-p384", test))]
 pub(crate) fn ecdsa_signature_to_der<const N: usize>(
     r: &[u8],
     s: &[u8],
@@ -337,7 +337,10 @@ pub(crate) fn sec1_private_key(der: &[u8]) -> Result<&[u8], TlsError> {
 /// Verify a DER-encoded ECDSA/P-256 signature over `message`, hashed with SHA-256.
 ///
 /// `public_key` is the uncompressed SEC1 encoding of the public key.
-#[cfg(all(any(feature = "rustpki", feature = "webpki"), feature = "p256"))]
+#[cfg(all(
+    any(feature = "rustpki", feature = "webpki"),
+    feature = "signature-p256"
+))]
 pub(crate) fn verify_ecdsa_p256(
     public_key: &[u8],
     message: &[u8],
@@ -358,7 +361,10 @@ pub(crate) fn verify_ecdsa_p256(
 /// Verify a DER-encoded ECDSA/P-384 signature over `message`, hashed with SHA-384.
 ///
 /// `public_key` is the uncompressed SEC1 encoding of the public key.
-#[cfg(all(any(feature = "rustpki", feature = "webpki"), feature = "p384"))]
+#[cfg(all(
+    any(feature = "rustpki", feature = "webpki"),
+    feature = "signature-p384"
+))]
 pub(crate) fn verify_ecdsa_p384(
     public_key: &[u8],
     message: &[u8],
@@ -377,7 +383,7 @@ pub(crate) fn verify_ecdsa_p384(
 }
 
 /// Sign `message` with ECDSA/P-256 over SHA-256, writing the DER-encoded signature to `out`.
-#[cfg(feature = "p256")]
+#[cfg(feature = "signature-p256")]
 pub(crate) fn sign_ecdsa_p256<const N: usize>(
     key: &embassy_crypto::p256::SigningKey,
     message: &[u8],
@@ -391,7 +397,7 @@ pub(crate) fn sign_ecdsa_p256<const N: usize>(
 }
 
 /// Sign `message` with ECDSA/P-384 over SHA-384, writing the DER-encoded signature to `out`.
-#[cfg(feature = "p384")]
+#[cfg(feature = "signature-p384")]
 pub(crate) fn sign_ecdsa_p384<const N: usize>(
     key: &embassy_crypto::p384::SigningKey,
     message: &[u8],
@@ -411,7 +417,10 @@ pub(crate) fn sign_ecdsa_p384<const N: usize>(
 /// Verify an Ed25519 signature over `message`.
 ///
 /// `public_key` is the 32-byte compressed point and `signature` the 64-byte `R || S`.
-#[cfg(all(feature = "ed25519", any(feature = "rustpki", feature = "webpki")))]
+#[cfg(all(
+    feature = "signature-ed25519",
+    any(feature = "rustpki", feature = "webpki")
+))]
 pub(crate) fn verify_ed25519(
     public_key: &[u8],
     message: &[u8],
@@ -427,7 +436,7 @@ pub(crate) fn verify_ed25519(
 }
 
 /// Sign `message` with Ed25519, writing the 64-byte signature to `out`.
-#[cfg(feature = "ed25519")]
+#[cfg(feature = "signature-ed25519")]
 pub(crate) fn sign_ed25519<const N: usize>(
     key: &embassy_crypto::ed25519::SigningKey,
     message: &[u8],
@@ -444,13 +453,13 @@ pub(crate) fn sign_ed25519<const N: usize>(
 // ---------------------------------------------------------------------------
 
 /// Adapter exposing the registered [`embassy_crypto::driver::Rng`] to the `rsa` crate.
-#[cfg(feature = "rsa")]
+#[cfg(feature = "signature-rsa")]
 pub(crate) struct RsaRng;
 
-#[cfg(feature = "rsa")]
+#[cfg(feature = "signature-rsa")]
 use embassy_crypto::rng_fill_bytes;
 
-#[cfg(feature = "rsa")]
+#[cfg(feature = "signature-rsa")]
 impl rsa::rand_core::TryRng for RsaRng {
     type Error = core::convert::Infallible;
 
@@ -472,7 +481,7 @@ impl rsa::rand_core::TryRng for RsaRng {
     }
 }
 
-#[cfg(feature = "rsa")]
+#[cfg(feature = "signature-rsa")]
 impl rsa::rand_core::TryCryptoRng for RsaRng {}
 
 // ---------------------------------------------------------------------------
@@ -538,7 +547,7 @@ mod tests {
         assert_eq!(sec1_private_key(&der).unwrap(), &[0xde, 0xad, 0xbe, 0xef]);
     }
 
-    #[cfg(all(feature = "ed25519", feature = "rustpki"))]
+    #[cfg(all(feature = "signature-ed25519", feature = "rustpki"))]
     #[test]
     fn ed25519_sign_verify_roundtrip() {
         let key = embassy_crypto::ed25519::SigningKey::from_bytes(&[7u8; 32]);
