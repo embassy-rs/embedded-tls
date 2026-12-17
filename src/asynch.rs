@@ -1,4 +1,4 @@
-use core::sync::atomic::{AtomicBool, Ordering};
+use core::sync::atomic::Ordering;
 
 use crate::TlsError;
 use crate::common::decrypted_buffer_info::DecryptedBufferInfo;
@@ -14,6 +14,7 @@ use crate::write_buffer::{WriteBuffer, WriteBufferBorrowMut};
 use embedded_io::Error as _;
 use embedded_io::ErrorType;
 use embedded_io_async::{BufRead, Read as AsyncRead, Write as AsyncWrite};
+use portable_atomic::AtomicBool;
 
 pub use crate::config::*;
 
@@ -49,7 +50,7 @@ where
         context: &[u8],
         out: &mut [u8],
     ) -> Result<(), TlsError> {
-        if !self.opened.load(core::sync::atomic::Ordering::Relaxed) {
+        if !self.opened.load(Ordering::Relaxed) {
             return Err(TlsError::InternalError);
         }
         self.key_schedule.export(label, context, out)
