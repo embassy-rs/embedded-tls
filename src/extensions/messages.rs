@@ -24,7 +24,7 @@ extension_group! {
         SignatureAlgorithms(SignatureAlgorithms<25>),
         SupportedGroups(SupportedGroups<13>),
         KeyShare(KeyShareClientHello<'a, { GROUPS.len() }>),
-        PreSharedKey(PreSharedKeyClientHello<'a, 4>),
+        PreSharedKey(PreSharedKeyClientHello<'a>),
         PskKeyExchangeModes(PskKeyExchangeModes<4>),
         SignatureAlgorithmsCert(SignatureAlgorithmsCert<25>),
         MaxFragmentLength(MaxFragmentLength),

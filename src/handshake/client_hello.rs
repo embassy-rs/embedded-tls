@@ -138,9 +138,9 @@ where
             // extensions MAY appear in any order, with the exception of
             // "pre_shared_key" which MUST be the last extension in
             // the ClientHello.
-            if let Some((_, identities)) = &self.config.psk {
+            if let Some((_, identities)) = self.config.psk {
                 ClientHelloExtension::PreSharedKey(PreSharedKeyClientHello {
-                    identities: identities.clone(),
+                    identities,
                     hash_size: HashOutput::<CipherSuite>::LEN,
                 })
                 .encode(buf)?;
@@ -212,7 +212,7 @@ where
         //
         // This causes a few issues since lengths must be correctly inside the payload,
         // but won't actually be added to the record buffer until the end.
-        if let Some((_, identities)) = &self.config.psk {
+        if let Some((_, identities)) = self.config.psk {
             let binders_len = identities.len() * (1 + HashOutput::<CipherSuite>::LEN);
 
             let binders_pos = enc_buf.len() - binders_len;

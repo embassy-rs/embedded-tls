@@ -3,23 +3,21 @@ use crate::buffer::CryptoBuffer;
 use crate::TlsError;
 use crate::parse_buffer::{ParseBuffer, ParseError};
 
-use heapless::Vec;
-
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
-pub struct PreSharedKeyClientHello<'a, const N: usize> {
-    pub identities: Vec<&'a [u8], N>,
+pub struct PreSharedKeyClientHello<'a> {
+    pub identities: &'a [&'a [u8]],
     pub hash_size: usize,
 }
 
-impl<const N: usize> PreSharedKeyClientHello<'_, N> {
+impl PreSharedKeyClientHello<'_> {
     pub fn parse(_buf: &mut ParseBuffer) -> Result<Self, ParseError> {
         unimplemented!()
     }
 
     pub fn encode(&self, buf: &mut CryptoBuffer) -> Result<(), TlsError> {
         buf.with_u16_length(|buf| {
-            for identity in &self.identities {
+            for identity in self.identities {
                 buf.with_u16_length(|buf| buf.extend_from_slice(identity))
                     .map_err(|_| TlsError::EncodeError)?;
 

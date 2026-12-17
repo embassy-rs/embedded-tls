@@ -148,7 +148,7 @@ const SIGNATURE_SCHEMES: &[SignatureScheme] = &[
 pub struct TlsConfig<'a> {
     pub(crate) server_name: Option<&'a str>,
     pub(crate) alpn_protocols: Option<&'a [&'a [u8]]>,
-    pub(crate) psk: Option<(&'a [u8], Vec<&'a [u8], 4>)>,
+    pub(crate) psk: Option<(&'a [u8], &'a [&'a [u8]])>,
     pub(crate) signature_schemes: &'a [SignatureScheme],
     pub(crate) max_fragment_length: Option<MaxFragmentLength>,
 }
@@ -464,9 +464,8 @@ impl<'a> TlsConfig<'a> {
     ///
     /// A build without a signature feature needs one, because the server cannot authenticate
     /// itself with a certificate.
-    pub fn with_psk(mut self, psk: &'a [u8], identities: &[&'a [u8]]) -> Self {
-        // TODO: Remove potential panic
-        self.psk = Some((psk, unwrap!(Vec::from_slice(identities).ok())));
+    pub fn with_psk(mut self, psk: &'a [u8], identities: &'a [&'a [u8]]) -> Self {
+        self.psk = Some((psk, identities));
         self
     }
 }
