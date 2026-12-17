@@ -114,7 +114,7 @@ key-share-p384 = []
 
 ## Target platforms that use the standard library.
 std = ["embedded-io/std", "embedded-io-async/std"]
-## Enable [`TlsConnection::export_keying_material`].
+## Add `TlsConnection::export_keying_material`.
 exporter = []
 
 # Internal: set by the key-share features.
