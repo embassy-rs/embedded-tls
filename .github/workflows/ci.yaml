@@ -31,15 +31,15 @@ jobs:
       matrix:
         # The test server has no hybrid groups, so a hybrid alone runs only the library tests.
         args:
-          - --no-default-features --features std,signature-p256,key-share-x25519-mlkem768
-          - --no-default-features --features std,signature-p256,key-share-p256-mlkem768
-          - --test client_test --features key-share-x25519-mlkem768,key-share-p256-mlkem768,key-share-x25519,key-share-p256,key-share-p384
+          - --lib --no-default-features --features std,signature-p256,key-share-x25519-mlkem768
+          - --lib --no-default-features --features std,signature-p256,key-share-p256-mlkem768
+          - --features key-share-x25519-mlkem768,key-share-p256-mlkem768,key-share-x25519,key-share-p256,key-share-p384
 
     steps:
       - uses: actions/checkout@v4
 
       - name: Run the key exchange tests
-        run: cargo test --lib ${{ matrix.args }}
+        run: cargo test ${{ matrix.args }}
 
   example-ci:
     runs-on: ubuntu-latest
