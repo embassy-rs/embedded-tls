@@ -16,6 +16,8 @@ use std::time::Duration;
 mod common;
 mod tlsserver;
 
+use common::{RECORD_OVERHEAD, SMALL_WRITE_BUFFER};
+
 static INIT: Once = Once::new();
 static mut ADDR: Option<SocketAddr> = None;
 
@@ -139,14 +141,6 @@ impl<T: Write> Write for SlowFlush<T> {
     }
 }
 
-/// The bytes a TLS 1.3 record adds to its data with AES-128-GCM: the 5-byte header, the 1-byte
-/// inner content type and the 16-byte tag. The flush sweep fails if this is wrong.
-const RECORD_OVERHEAD: usize = 22;
-
-/// A write buffer that holds a ClientHello with one hybrid key share, and is smaller than the
-/// data a test writes, so a write fills a record.
-const SMALL_WRITE_BUFFER: usize = 1536;
-
 /// Polls `future` once and drops it, as a `select` does when another branch wins. Returns
 /// whether it completed.
 fn poll_once_then_drop<F: Future>(future: F) -> bool {
@@ -231,7 +225,9 @@ async fn write_dropped_while_flushing_a_full_record_does_not_repeat_data() {
         .await
         .expect("error establishing TLS connection");
 
-    let data: Vec<u8> = (0..3000u32).map(|i| b'a' + (i % 26) as u8).collect();
+    let data: Vec<u8> = (0..2 * SMALL_WRITE_BUFFER as u32)
+        .map(|i| b'a' + (i % 26) as u8)
+        .collect();
     let mut sent = 0;
     while sent < data.len() {
         // Each first attempt is dropped while the transport is blocked. A write that did not
@@ -325,7 +321,9 @@ async fn write_dropped_at_every_byte_of_a_full_record_does_not_repeat_data() {
         .expect("error establishing TLS connection");
 
     // More records than a record has bytes, so the cuts reach every byte of one.
-    let data: Vec<u8> = (0..2_400_000u32).map(|i| b'a' + (i % 26) as u8).collect();
+    let data: Vec<u8> = (0..(SMALL_WRITE_BUFFER * SMALL_WRITE_BUFFER) as u32)
+        .map(|i| b'a' + (i % 26) as u8)
+        .collect();
     // The first write fills a record without touching the transport. Its count is the data that
     // one record holds.
     let mut sent = tls.write(&data).await.expect("error writing data");
@@ -513,7 +511,9 @@ async fn write_dropped_while_flushing_the_transport_flushes_it_on_the_next_write
         .await
         .expect("error establishing TLS connection");
 
-    let data: Vec<u8> = (0..3000u32).map(|i| b'a' + (i % 26) as u8).collect();
+    let data: Vec<u8> = (0..2 * SMALL_WRITE_BUFFER as u32)
+        .map(|i| b'a' + (i % 26) as u8)
+        .collect();
     let first = tls.write(&data).await.expect("error writing data");
     assert!(first < data.len(), "the first write should fill the record");
     let before = flushes.get();
