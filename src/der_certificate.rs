@@ -28,32 +28,32 @@ impl defmt::Format for AlgorithmIdentifier<'_> {
     }
 }
 
-#[cfg(feature = "p256")]
+#[cfg(feature = "signature-p256")]
 pub const ECDSA_SHA256: AlgorithmIdentifier = AlgorithmIdentifier {
     oid: ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.2"),
     parameters: None,
 };
-#[cfg(feature = "p384")]
+#[cfg(feature = "signature-p384")]
 pub const ECDSA_SHA384: AlgorithmIdentifier = AlgorithmIdentifier {
     oid: ObjectIdentifier::new_unwrap("1.2.840.10045.4.3.3"),
     parameters: None,
 };
-#[cfg(feature = "ed25519")]
+#[cfg(feature = "signature-ed25519")]
 pub const ED25519: AlgorithmIdentifier = AlgorithmIdentifier {
     oid: ObjectIdentifier::new_unwrap("1.3.101.112"),
     parameters: None,
 };
-#[cfg(feature = "rsa")]
+#[cfg(feature = "signature-rsa")]
 pub const RSA_PKCS1_SHA256: AlgorithmIdentifier = AlgorithmIdentifier {
     oid: ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.11"),
     parameters: Some(AnyRef::NULL),
 };
-#[cfg(feature = "rsa")]
+#[cfg(feature = "signature-rsa")]
 pub const RSA_PKCS1_SHA384: AlgorithmIdentifier = AlgorithmIdentifier {
     oid: ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.12"),
     parameters: Some(AnyRef::NULL),
 };
-#[cfg(feature = "rsa")]
+#[cfg(feature = "signature-rsa")]
 pub const RSA_PKCS1_SHA512: AlgorithmIdentifier = AlgorithmIdentifier {
     oid: ObjectIdentifier::new_unwrap("1.2.840.113549.1.1.13"),
     parameters: Some(AnyRef::NULL),

@@ -25,9 +25,9 @@ use tokio::net::TcpStream;
 use embassy_crypto_rand as _;
 use embassy_crypto_rustcrypto as _;
 
-# #[cfg(not(feature = "p256"))]
+# #[cfg(not(feature = "signature-p256"))]
 # fn main() {}
-# #[cfg(feature = "p256")]
+# #[cfg(feature = "signature-p256")]
 #[tokio::main]
 async fn main() {
     let stream = TcpStream::connect("google.com:443")

@@ -1,4 +1,4 @@
-#![cfg(all(feature = "rustpki", feature = "p256"))]
+#![cfg(all(feature = "rustpki", feature = "signature-p256"))]
 
 use embedded_io_adapters::tokio_1::FromTokio;
 use embedded_tls::pki::CertVerifier;

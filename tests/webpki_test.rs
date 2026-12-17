@@ -1,4 +1,4 @@
-#![cfg(all(feature = "webpki", feature = "p256"))]
+#![cfg(all(feature = "webpki", feature = "signature-p256"))]
 
 use embedded_io_adapters::tokio_1::FromTokio;
 use embedded_tls::webpki::CertVerifier;

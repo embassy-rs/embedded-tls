@@ -1,33 +1,33 @@
 #[cfg(not(any(
-    feature = "p256",
-    feature = "p384",
-    feature = "ed25519",
-    feature = "rsa"
+    feature = "signature-p256",
+    feature = "signature-p384",
+    feature = "signature-ed25519",
+    feature = "signature-rsa"
 )))]
 compile_error!(
-    "the `rustpki` feature needs at least one signature algorithm feature: `p256`, `p384`, `ed25519` or `rsa`"
+    "the `rustpki` feature needs at least one signature algorithm feature: `signature-p256`, `signature-p384`, `signature-ed25519` or `signature-rsa`"
 );
 
 use crate::TlsError;
 use crate::config::{Certificate, TlsCipherSuite, TlsClock, TlsVerifier};
-#[cfg(feature = "p256")]
+#[cfg(feature = "signature-p256")]
 use crate::crypto::verify_ecdsa_p256;
-#[cfg(feature = "p384")]
+#[cfg(feature = "signature-p384")]
 use crate::crypto::verify_ecdsa_p384;
-#[cfg(feature = "ed25519")]
+#[cfg(feature = "signature-ed25519")]
 use crate::crypto::verify_ed25519;
 use crate::crypto::{TlsHash, certificate_verify_message};
-#[cfg(feature = "p256")]
+#[cfg(feature = "signature-p256")]
 use crate::der_certificate::ECDSA_SHA256;
-#[cfg(feature = "p384")]
+#[cfg(feature = "signature-p384")]
 use crate::der_certificate::ECDSA_SHA384;
-#[cfg(feature = "ed25519")]
+#[cfg(feature = "signature-ed25519")]
 use crate::der_certificate::ED25519;
 use crate::der_certificate::{
     DecodedCertificate, HOSTNAME_MAXLEN, MAX_SAN_DNS_NAMES, Time, extract_san_dns_names,
     try_extract_subject_common_name,
 };
-#[cfg(feature = "rsa")]
+#[cfg(feature = "signature-rsa")]
 use crate::der_certificate::{RSA_PKCS1_SHA256, RSA_PKCS1_SHA384, RSA_PKCS1_SHA512};
 
 use crate::extensions::extension_data::signature_algorithms::SignatureScheme;
@@ -40,7 +40,7 @@ use crate::handshake::{
 use crate::parse_buffer::ParseError;
 use core::marker::PhantomData;
 use der::Decode;
-#[cfg(feature = "rsa")]
+#[cfg(feature = "signature-rsa")]
 use rsa::{
     PublicKey,
     pkcs1::DecodeRsaPublicKey,
@@ -212,17 +212,17 @@ fn verify_signature(
         .ok_or(TlsError::DecodeError)?;
 
     let verified = match verify.signature_scheme {
-        #[cfg(feature = "p256")]
+        #[cfg(feature = "signature-p256")]
         SignatureScheme::EcdsaSecp256r1Sha256 => {
             verify_ecdsa_p256(public_key, message, verify.signature).is_ok()
         }
-        #[cfg(feature = "p384")]
+        #[cfg(feature = "signature-p384")]
         SignatureScheme::EcdsaSecp384r1Sha384 => {
             verify_ecdsa_p384(public_key, message, verify.signature).is_ok()
         }
-        #[cfg(feature = "ed25519")]
+        #[cfg(feature = "signature-ed25519")]
         SignatureScheme::Ed25519 => verify_ed25519(public_key, message, verify.signature).is_ok(),
-        #[cfg(feature = "rsa")]
+        #[cfg(feature = "signature-rsa")]
         SignatureScheme::RsaPssRsaeSha256 => {
             let der_pubkey =
                 PublicKey::from_pkcs1_der(public_key).map_err(|_| TlsError::DecodeError)?;
@@ -232,7 +232,7 @@ fn verify_signature(
                 pss::Signature::try_from(verify.signature).map_err(|_| TlsError::DecodeError)?;
             verifying_key.verify(message, &signature).is_ok()
         }
-        #[cfg(feature = "rsa")]
+        #[cfg(feature = "signature-rsa")]
         SignatureScheme::RsaPssRsaeSha384 => {
             let der_pubkey =
                 PublicKey::from_pkcs1_der(public_key).map_err(|_| TlsError::DecodeError)?;
@@ -242,7 +242,7 @@ fn verify_signature(
                 pss::Signature::try_from(verify.signature).map_err(|_| TlsError::DecodeError)?;
             verifying_key.verify(message, &signature).is_ok()
         }
-        #[cfg(feature = "rsa")]
+        #[cfg(feature = "signature-rsa")]
         SignatureScheme::RsaPssRsaeSha512 => {
             let der_pubkey =
                 PublicKey::from_pkcs1_der(public_key).map_err(|_| TlsError::DecodeError)?;
@@ -367,7 +367,7 @@ fn verify_certificate(
 
     // Verifier's signature over certificate must verify with the verifier's public key
     let verification_success = match certificate_parsed.signature_algorithm {
-        #[cfg(feature = "p256")]
+        #[cfg(feature = "signature-p256")]
         ECDSA_SHA256 => {
             let signature = certificate_parsed
                 .signature
@@ -376,7 +376,7 @@ fn verify_certificate(
 
             verify_ecdsa_p256(verifier_public_key, certificate_data, signature).is_ok()
         }
-        #[cfg(feature = "p384")]
+        #[cfg(feature = "signature-p384")]
         ECDSA_SHA384 => {
             let signature = certificate_parsed
                 .signature
@@ -385,7 +385,7 @@ fn verify_certificate(
 
             verify_ecdsa_p384(verifier_public_key, certificate_data, signature).is_ok()
         }
-        #[cfg(feature = "ed25519")]
+        #[cfg(feature = "signature-ed25519")]
         ED25519 => {
             let signature = certificate_parsed
                 .signature
@@ -394,7 +394,7 @@ fn verify_certificate(
 
             verify_ed25519(verifier_public_key, certificate_data, signature).is_ok()
         }
-        #[cfg(feature = "rsa")]
+        #[cfg(feature = "signature-rsa")]
         a if a == RSA_PKCS1_SHA256 => {
             let verifying_key = rsa::PublicKey::from_pkcs1_der(verifier_public_key)
                 .map(pkcs1v15::VerifyingKey::<Sha256>::new)
@@ -410,7 +410,7 @@ fn verify_certificate(
 
             verifying_key.verify(certificate_data, &signature).is_ok()
         }
-        #[cfg(feature = "rsa")]
+        #[cfg(feature = "signature-rsa")]
         a if a == RSA_PKCS1_SHA384 => {
             let verifying_key = rsa::PublicKey::from_pkcs1_der(verifier_public_key)
                 .map(pkcs1v15::VerifyingKey::<Sha384>::new)
@@ -426,7 +426,7 @@ fn verify_certificate(
 
             verifying_key.verify(certificate_data, &signature).is_ok()
         }
-        #[cfg(feature = "rsa")]
+        #[cfg(feature = "signature-rsa")]
         a if a == RSA_PKCS1_SHA512 => {
             let verifying_key = rsa::PublicKey::from_pkcs1_der(verifier_public_key)
                 .map(pkcs1v15::VerifyingKey::<Sha512>::new)
@@ -691,7 +691,7 @@ mod cert_verifier_tests {
 
     // The scheme comes from the peer's CertificateVerify and the key from the server's
     // certificate, so a peer can pair an RSA-PSS scheme with an ECDSA key.
-    #[cfg(feature = "rsa")]
+    #[cfg(feature = "signature-rsa")]
     #[test]
     fn certificate_verify_claiming_rsa_pss_for_an_ecdsa_key_is_rejected() {
         let server_cert = pem_parser::pem_to_der(include_str!("../tests/data/server-cert.pem"));

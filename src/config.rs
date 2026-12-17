@@ -213,16 +213,16 @@ impl From<SigningError> for TlsError {
 #[allow(clippy::large_enum_variant)]
 pub enum PrivateKey {
     /// ECDSA over P-256 with SHA-256 (`ecdsa_secp256r1_sha256`).
-    #[cfg(feature = "p256")]
+    #[cfg(feature = "signature-p256")]
     EcdsaP256(embassy_crypto::p256::SigningKey),
     /// ECDSA over P-384 with SHA-384 (`ecdsa_secp384r1_sha384`).
-    #[cfg(feature = "p384")]
+    #[cfg(feature = "signature-p384")]
     EcdsaP384(embassy_crypto::p384::SigningKey),
     /// Ed25519 (`ed25519`).
-    #[cfg(feature = "ed25519")]
+    #[cfg(feature = "signature-ed25519")]
     Ed25519(embassy_crypto::ed25519::SigningKey),
     /// RSA, signing with RSASSA-PSS over SHA-256 (`rsa_pss_rsae_sha256`).
-    #[cfg(feature = "rsa")]
+    #[cfg(feature = "signature-rsa")]
     Rsa(rsa::PrivateKey),
     /// A key held outside this crate, signed by a [`SigningKey`] implementation.
     ///
@@ -247,11 +247,11 @@ impl PrivateKey {
     /// The curve is selected by the size of the scalar: 32 bytes for P-256, 48 bytes for P-384.
     pub fn from_ec_bytes(scalar: &[u8]) -> Result<Self, TlsError> {
         match scalar.len() {
-            #[cfg(feature = "p256")]
+            #[cfg(feature = "signature-p256")]
             32 => embassy_crypto::p256::SigningKey::from_bytes(unwrap!(scalar.try_into()))
                 .map(Self::EcdsaP256)
                 .map_err(|_| TlsError::InvalidPrivateKey),
-            #[cfg(feature = "p384")]
+            #[cfg(feature = "signature-p384")]
             48 => embassy_crypto::p384::SigningKey::from_bytes(unwrap!(scalar.try_into()))
                 .map(Self::EcdsaP384)
                 .map_err(|_| TlsError::InvalidPrivateKey),
@@ -264,13 +264,13 @@ impl PrivateKey {
     pub fn signature_scheme(&self) -> SignatureScheme {
         // A place expression, so that the match is exhaustive when no algorithm is enabled.
         match *self {
-            #[cfg(feature = "p256")]
+            #[cfg(feature = "signature-p256")]
             Self::EcdsaP256(_) => SignatureScheme::EcdsaSecp256r1Sha256,
-            #[cfg(feature = "p384")]
+            #[cfg(feature = "signature-p384")]
             Self::EcdsaP384(_) => SignatureScheme::EcdsaSecp384r1Sha384,
-            #[cfg(feature = "ed25519")]
+            #[cfg(feature = "signature-ed25519")]
             Self::Ed25519(_) => SignatureScheme::Ed25519,
-            #[cfg(feature = "rsa")]
+            #[cfg(feature = "signature-rsa")]
             Self::Rsa(_) => SignatureScheme::RsaPssRsaeSha256,
             Self::External(key) => key.signature_scheme(),
         }
@@ -279,10 +279,10 @@ impl PrivateKey {
     /// Sign `message`, writing the TLS encoding of the signature to `out`.
     #[cfg_attr(
         not(any(
-            feature = "p256",
-            feature = "p384",
-            feature = "ed25519",
-            feature = "rsa"
+            feature = "signature-p256",
+            feature = "signature-p384",
+            feature = "signature-ed25519",
+            feature = "signature-rsa"
         )),
         allow(unused_variables)
     )]
@@ -292,13 +292,13 @@ impl PrivateKey {
         out: &mut Vec<u8, N>,
     ) -> Result<(), TlsError> {
         match *self {
-            #[cfg(feature = "p256")]
+            #[cfg(feature = "signature-p256")]
             Self::EcdsaP256(ref key) => crate::crypto::sign_ecdsa_p256(key, message, out),
-            #[cfg(feature = "p384")]
+            #[cfg(feature = "signature-p384")]
             Self::EcdsaP384(ref key) => crate::crypto::sign_ecdsa_p384(key, message, out),
-            #[cfg(feature = "ed25519")]
+            #[cfg(feature = "signature-ed25519")]
             Self::Ed25519(ref key) => crate::crypto::sign_ed25519(key, message, out),
-            #[cfg(feature = "rsa")]
+            #[cfg(feature = "signature-rsa")]
             Self::Rsa(ref key) => {
                 use rsa::signature::{RandomizedSigner, SignatureEncoding};
 
@@ -373,8 +373,9 @@ impl<'a, Verifier> TlsContext<'a, Verifier> {
 }
 
 impl<'a> TlsConfig<'a> {
-    /// A configuration whose `signature_algorithms` offer the schemes of the enabled `p256`,
-    /// `p384`, `ed25519` and `rsa` features, the ones the verifiers can check.
+    /// A configuration whose `signature_algorithms` offer the schemes of the enabled
+    /// `signature-p256`, `signature-p384`, `signature-ed25519` and `signature-rsa` features, the
+    /// ones the verifiers can check.
     ///
     /// Without any of those features the client offers no scheme, so it can only authenticate
     /// the server with a pre-shared key, set with [`TlsConfig::with_psk`]. Opening a connection
@@ -388,33 +389,33 @@ impl<'a> TlsConfig<'a> {
             alpn_protocols: None,
         };
 
-        #[cfg(feature = "rsa")]
+        #[cfg(feature = "signature-rsa")]
         {
             config = config.enable_rsa_signatures();
         }
 
-        #[cfg(feature = "p256")]
+        #[cfg(feature = "signature-p256")]
         unwrap!(
             config
                 .signature_schemes
                 .push(SignatureScheme::EcdsaSecp256r1Sha256)
                 .ok()
         );
-        #[cfg(feature = "p384")]
+        #[cfg(feature = "signature-p384")]
         unwrap!(
             config
                 .signature_schemes
                 .push(SignatureScheme::EcdsaSecp384r1Sha384)
                 .ok()
         );
-        #[cfg(feature = "ed25519")]
+        #[cfg(feature = "signature-ed25519")]
         unwrap!(config.signature_schemes.push(SignatureScheme::Ed25519).ok());
 
         config
     }
 
     /// Enable RSA ciphers even if they might not be supported.
-    #[cfg(feature = "rsa")]
+    #[cfg(feature = "signature-rsa")]
     pub fn enable_rsa_signatures(mut self) -> Self {
         unwrap!(
             self.signature_schemes
@@ -621,19 +622,19 @@ mod tests {
     fn the_advertised_schemes_are_those_of_the_enabled_signature_features() {
         assert_eq!(
             advertises(SignatureScheme::EcdsaSecp256r1Sha256),
-            cfg!(feature = "p256")
+            cfg!(feature = "signature-p256")
         );
         assert_eq!(
             advertises(SignatureScheme::EcdsaSecp384r1Sha384),
-            cfg!(feature = "p384")
+            cfg!(feature = "signature-p384")
         );
         assert_eq!(
             advertises(SignatureScheme::Ed25519),
-            cfg!(feature = "ed25519")
+            cfg!(feature = "signature-ed25519")
         );
         assert_eq!(
             advertises(SignatureScheme::RsaPssRsaeSha256),
-            cfg!(feature = "rsa")
+            cfg!(feature = "signature-rsa")
         );
     }
 }

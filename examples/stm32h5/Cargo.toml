@@ -10,7 +10,7 @@ name = "eth"
 path = "src/main.rs"
 
 [dependencies]
-embedded-tls = { path = "../..", default-features = false, features = ["defmt", "p256", "key-share-p256"] }
+embedded-tls = { path = "../..", default-features = false, features = ["defmt", "signature-p256", "key-share-p256"] }
 
 embassy-stm32 = { version = "0.6.0", features = ["defmt", "stm32h563zi", "memory-x", "time-driver-any", "embassy-crypto-rng"] }
 embassy-executor = { version = "0.10.0", features = ["platform-cortex-m", "executor-thread", "defmt"] }

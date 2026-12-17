@@ -12,7 +12,7 @@ keywords = ["embedded", "async", "tls", "no_std", "network"]
 exclude = [".github", ".cargo"]
 
 [package.metadata.docs.rs]
-features = ["webpki", "rustpki", "rsa", "ed25519", "p256", "p384", "exporter", "key-share-x25519-mlkem768", "key-share-p256-mlkem768", "key-share-x25519", "key-share-p256", "key-share-p384"]
+features = ["webpki", "rustpki", "signature-rsa", "signature-ed25519", "signature-p256", "signature-p384", "exporter", "key-share-x25519-mlkem768", "key-share-p256-mlkem768", "key-share-x25519", "key-share-p256", "key-share-p384"]
 rustdoc-args = ["--cfg", "docsrs"]
 
 [dependencies]
@@ -46,7 +46,7 @@ pem-parser = "0.1.1"
 openssl = "0.10.44"
 
 [features]
-default = ["std", "log", "p256", "key-share-p256"]
+default = ["std", "log", "signature-p256", "key-share-p256"]
 
 #! ### Logging
 
@@ -68,16 +68,16 @@ rustpki = []
 #!
 #! The client offers the algorithms of the enabled features, and can sign with them for client
 #! authentication. Without any of them, the client can only use a pre-shared key. Each one except
-#! `rsa` needs an `embassy-crypto` driver.
+#! `signature-rsa` needs an `embassy-crypto` driver.
 
 ## ECDSA over P-256 with SHA-256.
-p256 = []
+signature-p256 = []
 ## ECDSA over P-384 with SHA-384.
-p384 = []
+signature-p384 = []
 ## Ed25519.
-ed25519 = []
+signature-ed25519 = []
 ## RSA. It uses the `rsa` crate, which needs a global allocator.
-rsa = ["dep:rsa"]
+signature-rsa = ["dep:rsa"]
 
 #! ### Key exchange
 #!

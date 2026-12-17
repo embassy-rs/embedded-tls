@@ -37,8 +37,8 @@ impl SignatureVerificationAlgorithm for Algorithm {
 
 // Only the pairings TLS 1.3 names, ecdsa_secp256r1_sha256 and ecdsa_secp384r1_sha384, which
 // are the ones the client advertises. P-256 with SHA-384 would make every firmware with
-// `p256` link a SHA-384 driver.
-#[cfg(feature = "p256")]
+// `signature-p256` link a SHA-384 driver.
+#[cfg(feature = "signature-p256")]
 pub(super) static ECDSA_P256_SHA256: Algorithm = Algorithm {
     public_key: alg_id::ECDSA_P256,
     signature: alg_id::ECDSA_SHA256,
@@ -47,7 +47,7 @@ pub(super) static ECDSA_P256_SHA256: Algorithm = Algorithm {
     },
 };
 
-#[cfg(feature = "p384")]
+#[cfg(feature = "signature-p384")]
 pub(super) static ECDSA_P384_SHA384: Algorithm = Algorithm {
     public_key: alg_id::ECDSA_P384,
     signature: alg_id::ECDSA_SHA384,
@@ -56,7 +56,7 @@ pub(super) static ECDSA_P384_SHA384: Algorithm = Algorithm {
     },
 };
 
-#[cfg(feature = "ed25519")]
+#[cfg(feature = "signature-ed25519")]
 pub(super) static ED25519: Algorithm = Algorithm {
     public_key: alg_id::ED25519,
     signature: alg_id::ED25519,
@@ -65,21 +65,21 @@ pub(super) static ED25519: Algorithm = Algorithm {
     },
 };
 
-#[cfg(feature = "rsa")]
+#[cfg(feature = "signature-rsa")]
 pub(super) static RSA_PKCS1_SHA256: Algorithm = Algorithm {
     public_key: alg_id::RSA_ENCRYPTION,
     signature: alg_id::RSA_PKCS1_SHA256,
     verify: rsa_pkcs1::<rsa::sha2::Sha256>,
 };
 
-#[cfg(feature = "rsa")]
+#[cfg(feature = "signature-rsa")]
 pub(super) static RSA_PKCS1_SHA384: Algorithm = Algorithm {
     public_key: alg_id::RSA_ENCRYPTION,
     signature: alg_id::RSA_PKCS1_SHA384,
     verify: rsa_pkcs1::<rsa::sha2::Sha384>,
 };
 
-#[cfg(feature = "rsa")]
+#[cfg(feature = "signature-rsa")]
 pub(super) static RSA_PKCS1_SHA512: Algorithm = Algorithm {
     public_key: alg_id::RSA_ENCRYPTION,
     signature: alg_id::RSA_PKCS1_SHA512,
@@ -88,21 +88,21 @@ pub(super) static RSA_PKCS1_SHA512: Algorithm = Algorithm {
 
 // TLS 1.3's rsa_pss_rsae schemes sign with an rsaEncryption key, so the public key
 // identifier is RSA_ENCRYPTION, not the RSASSA-PSS one.
-#[cfg(feature = "rsa")]
+#[cfg(feature = "signature-rsa")]
 pub(super) static RSA_PSS_SHA256: Algorithm = Algorithm {
     public_key: alg_id::RSA_ENCRYPTION,
     signature: alg_id::RSA_PSS_SHA256,
     verify: rsa_pss::<rsa::sha2::Sha256>,
 };
 
-#[cfg(feature = "rsa")]
+#[cfg(feature = "signature-rsa")]
 pub(super) static RSA_PSS_SHA384: Algorithm = Algorithm {
     public_key: alg_id::RSA_ENCRYPTION,
     signature: alg_id::RSA_PSS_SHA384,
     verify: rsa_pss::<rsa::sha2::Sha384>,
 };
 
-#[cfg(feature = "rsa")]
+#[cfg(feature = "signature-rsa")]
 pub(super) static RSA_PSS_SHA512: Algorithm = Algorithm {
     public_key: alg_id::RSA_ENCRYPTION,
     signature: alg_id::RSA_PSS_SHA512,
@@ -111,29 +111,29 @@ pub(super) static RSA_PSS_SHA512: Algorithm = Algorithm {
 
 /// Every algorithm the enabled features provide, for certificate signatures.
 pub(super) static ALL: &[&dyn SignatureVerificationAlgorithm] = &[
-    #[cfg(feature = "p256")]
+    #[cfg(feature = "signature-p256")]
     &ECDSA_P256_SHA256,
-    #[cfg(feature = "p384")]
+    #[cfg(feature = "signature-p384")]
     &ECDSA_P384_SHA384,
-    #[cfg(feature = "ed25519")]
+    #[cfg(feature = "signature-ed25519")]
     &ED25519,
-    #[cfg(feature = "rsa")]
+    #[cfg(feature = "signature-rsa")]
     &RSA_PKCS1_SHA256,
-    #[cfg(feature = "rsa")]
+    #[cfg(feature = "signature-rsa")]
     &RSA_PKCS1_SHA384,
-    #[cfg(feature = "rsa")]
+    #[cfg(feature = "signature-rsa")]
     &RSA_PKCS1_SHA512,
-    #[cfg(feature = "rsa")]
+    #[cfg(feature = "signature-rsa")]
     &RSA_PSS_SHA256,
-    #[cfg(feature = "rsa")]
+    #[cfg(feature = "signature-rsa")]
     &RSA_PSS_SHA384,
-    #[cfg(feature = "rsa")]
+    #[cfg(feature = "signature-rsa")]
     &RSA_PSS_SHA512,
 ];
 
 /// Decodes an RSA public key of 2048 to 8192 bits, the sizes rustls-webpki's own RSA
 /// algorithms accept.
-#[cfg(feature = "rsa")]
+#[cfg(feature = "signature-rsa")]
 fn rsa_key(key: &[u8]) -> Result<rsa::PublicKey, InvalidSignature> {
     use rsa::pkcs1::DecodeRsaPublicKey;
     use rsa::traits::PublicKeyParts;
@@ -145,7 +145,7 @@ fn rsa_key(key: &[u8]) -> Result<rsa::PublicKey, InvalidSignature> {
     Ok(key)
 }
 
-#[cfg(feature = "rsa")]
+#[cfg(feature = "signature-rsa")]
 fn rsa_pkcs1<D>(key: &[u8], message: &[u8], signature: &[u8]) -> Result<(), InvalidSignature>
 where
     D: rsa::sha2::Digest + rsa::pkcs8::AssociatedOid,
@@ -158,7 +158,7 @@ where
         .map_err(|_| InvalidSignature)
 }
 
-#[cfg(feature = "rsa")]
+#[cfg(feature = "signature-rsa")]
 fn rsa_pss<D>(key: &[u8], message: &[u8], signature: &[u8]) -> Result<(), InvalidSignature>
 where
     D: rsa::sha2::Digest + rsa::sha2::digest::FixedOutputReset,
@@ -171,7 +171,7 @@ where
         .map_err(|_| InvalidSignature)
 }
 
-#[cfg(all(test, feature = "rsa"))]
+#[cfg(all(test, feature = "signature-rsa"))]
 mod tests {
     use super::*;
 
