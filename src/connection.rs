@@ -52,12 +52,7 @@ where
         crypto.decrypt(&nonce, header.data(), ciphertext, tag)?;
         app_data.truncate(ciphertext_len);
 
-        let padding = app_data
-            .as_slice()
-            .iter()
-            .enumerate()
-            .rfind(|(_, b)| **b != 0);
-        if let Some((index, _)) = padding {
+        if let Some(index) = app_data.as_slice().iter().rposition(|b| *b != 0) {
             app_data.truncate(index + 1);
         }
 
