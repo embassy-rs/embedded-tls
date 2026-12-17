@@ -42,7 +42,7 @@ where
     fn expand_label(
         &self,
         label: &[u8],
-        context_type: ContextType<CipherSuite>,
+        context_type: &ContextType<CipherSuite>,
         okm: &mut [u8],
     ) -> Result<(), TlsError> {
         let mut hkdf_label = heapless::Vec::<u8, LABEL_BUFFER_LEN>::new();
@@ -84,7 +84,7 @@ where
     fn expand_label_hash(
         &self,
         label: &[u8],
-        context_type: ContextType<CipherSuite>,
+        context_type: &ContextType<CipherSuite>,
     ) -> Result<HashOutput<CipherSuite>, TlsError> {
         let mut out = HashOutput::<CipherSuite>::zeroed();
         self.expand_label(label, context_type, out.as_mut())?;
@@ -120,13 +120,13 @@ where
     fn derive_secret(
         &mut self,
         label: &[u8],
-        context_type: ContextType<CipherSuite>,
+        context_type: &ContextType<CipherSuite>,
     ) -> Result<HashOutput<CipherSuite>, TlsError> {
         self.hkdf.expand_label_hash(label, context_type)
     }
 
     fn derived(&mut self) -> Result<(), TlsError> {
-        self.secret = self.derive_secret(b"derived", ContextType::empty_hash())?;
+        self.secret = self.derive_secret(b"derived", &ContextType::empty_hash())?;
         Ok(())
     }
 }
@@ -155,18 +155,18 @@ where
     }
 
     #[inline]
-    pub fn get_key(&self) -> Result<&KeyArray<CipherSuite>, TlsError> {
-        Ok(&self.key)
+    pub fn get_key(&self) -> &KeyArray<CipherSuite> {
+        &self.key
     }
 
     #[inline]
-    pub fn get_iv(&self) -> Result<&IvArray, TlsError> {
-        Ok(&self.iv)
+    pub fn get_iv(&self) -> &IvArray {
+        &self.iv
     }
 
-    pub fn get_nonce(&self) -> Result<IvArray, TlsError> {
-        let iv = self.get_iv()?;
-        Ok(KeySchedule::<CipherSuite>::get_nonce(self.counter, iv))
+    pub fn get_nonce(&self) -> IvArray {
+        let iv = self.get_iv();
+        KeySchedule::<CipherSuite>::get_nonce(self.counter, iv)
     }
 
     fn calculate_traffic_secret(
@@ -175,14 +175,14 @@ where
         shared: &mut SharedState<CipherSuite>,
         transcript_hash: &CipherSuite::Hash,
     ) -> Result<(), TlsError> {
-        let secret = shared.derive_secret(label, ContextType::transcript_hash(transcript_hash))?;
+        let secret = shared.derive_secret(label, &ContextType::transcript_hash(transcript_hash))?;
         let traffic_secret = Hkdf::<CipherSuite::Hash>::from_prk(secret.as_ref())?;
 
         self.traffic_secret.replace(traffic_secret);
         self.traffic_secret
-            .expand_label(b"key", ContextType::None, self.key.as_mut())?;
+            .expand_label(b"key", &ContextType::None, self.key.as_mut())?;
         self.traffic_secret
-            .expand_label(b"iv", ContextType::None, &mut self.iv)?;
+            .expand_label(b"iv", &ContextType::None, &mut self.iv)?;
         self.counter = 0;
         Ok(())
     }
@@ -275,7 +275,7 @@ where
             .client_state
             .state
             .traffic_secret
-            .expand_label_hash(b"finished", ContextType::None)?;
+            .expand_label_hash(b"finished", &ContextType::None)?;
 
         let mut hmac = <CipherSuite::Hash as TlsHash>::Hmac::new(key.as_ref());
         hmac.update(
@@ -307,7 +307,7 @@ where
 
         let binder_key = self
             .shared
-            .derive_secret(b"ext binder", ContextType::empty_hash())?;
+            .derive_secret(b"ext binder", &ContextType::empty_hash())?;
         self.client_state
             .binder_key
             .replace(Hkdf::<CipherSuite::Hash>::from_prk(binder_key.as_ref())?);
@@ -331,7 +331,7 @@ where
         {
             self.exporter_master = Some(self.shared.derive_secret(
                 b"exp master",
-                ContextType::transcript_hash(&self.server_state.transcript_hash),
+                &ContextType::transcript_hash(&self.server_state.transcript_hash),
             )?);
         }
         self.shared.derived()
@@ -347,10 +347,10 @@ where
             .ok_or(TlsError::InternalError)?;
         let mut stage = Secret::<CipherSuite>::Uninitialized;
         stage.replace(Hkdf::<CipherSuite::Hash>::from_prk(master.as_ref())?);
-        let derived = stage.expand_label_hash(label, ContextType::empty_hash())?;
+        let derived = stage.expand_label_hash(label, &ContextType::empty_hash())?;
         stage.replace(Hkdf::<CipherSuite::Hash>::from_prk(derived.as_ref())?);
         let context_hash = <CipherSuite::Hash as TlsHash>::digest(context);
-        stage.expand_label(b"exporter", ContextType::Hash(context_hash), out)
+        stage.expand_label(b"exporter", &ContextType::Hash(context_hash), out)
     }
 
     fn calculate_traffic_secrets(
@@ -398,11 +398,11 @@ where
         self.state.increment_counter();
     }
 
-    pub(crate) fn get_key(&self) -> Result<&KeyArray<CipherSuite>, TlsError> {
+    pub(crate) fn get_key(&self) -> &KeyArray<CipherSuite> {
         self.state.get_key()
     }
 
-    pub(crate) fn get_nonce(&self) -> Result<IvArray, TlsError> {
+    pub(crate) fn get_nonce(&self) -> IvArray {
         self.state.get_nonce()
     }
 
@@ -412,7 +412,7 @@ where
     ) -> Result<PskBinder<CipherSuite::Hash>, TlsError> {
         let key = self
             .binder_key
-            .expand_label_hash(b"finished", ContextType::None)?;
+            .expand_label_hash(b"finished", &ContextType::None)?;
 
         let mut hmac = <CipherSuite::Hash as TlsHash>::Hmac::new(key.as_ref());
         hmac.update(transcript_hash.clone().finalize().as_ref());
@@ -441,11 +441,11 @@ where
         &mut self.transcript_hash
     }
 
-    pub(crate) fn get_key(&self) -> Result<&KeyArray<CipherSuite>, TlsError> {
+    pub(crate) fn get_key(&self) -> &KeyArray<CipherSuite> {
         self.state.get_key()
     }
 
-    pub(crate) fn get_nonce(&self) -> Result<IvArray, TlsError> {
+    pub(crate) fn get_nonce(&self) -> IvArray {
         self.state.get_nonce()
     }
 
@@ -456,7 +456,7 @@ where
         let key = self
             .state
             .traffic_secret
-            .expand_label_hash(b"finished", ContextType::None)?;
+            .expand_label_hash(b"finished", &ContextType::None)?;
 
         let mut hmac = <CipherSuite::Hash as TlsHash>::Hmac::new(key.as_ref());
         hmac.update(
@@ -479,7 +479,7 @@ where
         let key = self
             .state
             .traffic_secret
-            .expand_label_hash(b"finished", ContextType::None)?;
+            .expand_label_hash(b"finished", &ContextType::None)?;
         let hash = self.transcript_hash.clone().finalize();
         let mut hmac = <CipherSuite::Hash as TlsHash>::Hmac::new(key.as_ref());
         hmac.update(hash.as_ref());

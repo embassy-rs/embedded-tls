@@ -35,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Renamed `NoClock` to `InsecureIgnoreDates`. `NoClock` remains as a deprecated alias.
 - Renamed `NoVerify` to `InsecureNoVerify`. `NoVerify` remains as a deprecated alias.
 - Added a feature for each key exchange group: `key-share-x25519-mlkem768`, `key-share-p256-mlkem768`, `key-share-x25519`, `key-share-p256` and `key-share-p384`. They can be combined, and the client needs at least one. `key-share-p256` is a default feature: enable a group if `default-features` is off.
+- Removed the `tokio` feature. You can enable the `tokio-1` feature on `embedded-io-adapters` if needed.
 
 ## 0.19.0 - 2026-06-01
 

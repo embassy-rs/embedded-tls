@@ -37,8 +37,8 @@ where
         data: mut app_data,
     }) = record
     {
-        let server_key = key_schedule.get_key()?;
-        let nonce = key_schedule.get_nonce()?;
+        let server_key = key_schedule.get_key();
+        let nonce = key_schedule.get_nonce();
 
         let crypto = <CipherSuite::Cipher as TlsAead>::new(server_key);
         let data = app_data.as_mut_slice();
@@ -58,7 +58,7 @@ where
             .rfind(|(_, b)| **b != 0);
         if let Some((index, _)) = padding {
             app_data.truncate(index + 1);
-        };
+        }
 
         let content_type =
             ContentType::of(*app_data.as_slice().last().unwrap()).ok_or(TlsError::InvalidRecord)?;
@@ -102,8 +102,8 @@ pub(crate) fn encrypt<CipherSuite>(
 where
     CipherSuite: TlsCipherSuite,
 {
-    let client_key = key_schedule.get_key()?;
-    let nonce = key_schedule.get_nonce()?;
+    let client_key = key_schedule.get_key();
+    let nonce = key_schedule.get_nonce();
     let crypto = <CipherSuite::Cipher as TlsAead>::new(client_key);
     let len = buf.len() + TAG_LEN;
 
@@ -182,8 +182,8 @@ pub enum State {
     ApplicationData,
 }
 
-impl<'a> State {
-    pub async fn process<'v, Transport, CipherSuite, Verifier>(
+impl State {
+    pub async fn process<Transport, CipherSuite, Verifier>(
         self,
         transport: &mut Transport,
         handshake: &mut Handshake<CipherSuite>,
@@ -193,7 +193,7 @@ impl<'a> State {
         context: &mut TlsContext<'_, Verifier>,
     ) -> Result<State, TlsError>
     where
-        Transport: AsyncRead + AsyncWrite + 'a,
+        Transport: AsyncRead + AsyncWrite,
         CipherSuite: TlsCipherSuite,
         Verifier: TlsVerifier<CipherSuite>,
     {
@@ -250,7 +250,7 @@ impl<'a> State {
         }
     }
 
-    pub fn process_blocking<'v, Transport, CipherSuite, Verifier>(
+    pub fn process_blocking<Transport, CipherSuite, Verifier>(
         self,
         transport: &mut Transport,
         handshake: &mut Handshake<CipherSuite>,
@@ -260,7 +260,7 @@ impl<'a> State {
         context: &mut TlsContext<'_, Verifier>,
     ) -> Result<State, TlsError>
     where
-        Transport: BlockingRead + BlockingWrite + 'a,
+        Transport: BlockingRead + BlockingWrite,
         CipherSuite: TlsCipherSuite,
         Verifier: TlsVerifier<CipherSuite>,
     {

@@ -14,7 +14,7 @@ impl Debug for ApplicationData<'_> {
 }
 
 #[cfg(feature = "defmt")]
-impl<'a> defmt::Format for ApplicationData<'a> {
+impl defmt::Format for ApplicationData<'_> {
     fn format(&self, f: defmt::Formatter<'_>) {
         defmt::write!(f, "ApplicationData {}", self.data.len());
     }

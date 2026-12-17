@@ -1,6 +1,7 @@
 #![cfg_attr(not(any(test, feature = "std")), no_std)]
 #![doc = include_str!("../README.md")]
 #![warn(clippy::pedantic)]
+#![allow(clippy::similar_names)] // I have my limits in resolving pedantic warnings.
 #![allow(
     clippy::module_name_repetitions,
     clippy::cast_possible_truncation,

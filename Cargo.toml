@@ -22,7 +22,6 @@ rsa = { version = "0.10.0", default-features = false, features = ["encoding", "p
 heapless = { version = "0.9", default-features = false }
 embedded-io = "0.7"
 embedded-io-async = "0.7"
-embedded-io-adapters = { version = "0.7", optional = true }
 webpki = { package = "rustls-webpki", version = "0.103.16", default-features = false, optional = true }
 pki-types = { package = "rustls-pki-types", version = "1.14", default-features = false, optional = true }
 der = { version = "0.8", features = ["derive", "oid", "heapless"] }
@@ -35,6 +34,7 @@ defmt = { version = "1.0.1", optional = true }
 [dev-dependencies]
 embassy-crypto-rustcrypto = { version = "0.1.0", git = "https://github.com/embassy-rs/embassy", rev = "443643e3291cad2b46d536b708bc2fc8fe2b17ab", features = ["all"] }
 embassy-crypto-rand = { version = "0.1.0", git = "https://github.com/embassy-rs/embassy", rev = "443643e3291cad2b46d536b708bc2fc8fe2b17ab" }
+embedded-io-adapters = { version = "0.7", features = ["tokio-1"] }
 env_logger = "0.11"
 tokio = { version = "1", features = ["full"] }
 mio = { version = "0.8.3", features = ["os-poll", "net"] }
@@ -46,7 +46,7 @@ pem-parser = "0.1.1"
 openssl = "0.10.44"
 
 [features]
-default = ["std", "log", "tokio", "p256", "key-share-p256"]
+default = ["std", "log", "p256", "key-share-p256"]
 
 #! ### Logging
 
@@ -112,8 +112,6 @@ key-share-p384 = []
 
 ## Target platforms that use the standard library.
 std = ["embedded-io/std", "embedded-io-async/std"]
-## Enable the tokio adapters of `embedded-io-adapters`.
-tokio = ["embedded-io-adapters/tokio-1"]
 ## Enable [`TlsConnection::export_keying_material`].
 exporter = []
 
