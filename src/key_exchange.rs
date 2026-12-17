@@ -193,9 +193,10 @@ mod tests {
     #[test]
     fn the_client_and_the_server_agree_on_the_secret_of_each_group() {
         let config = TlsConfig::new();
-        let hello = ClientHello::new(&config).unwrap();
+        let key_exchange = KeyExchange::generate().unwrap();
+        let hello = ClientHello::new(&config, &key_exchange).unwrap();
         for server in server_shares(&hello) {
-            let secret = client_secret(&hello.key_exchange, server.group, &server.opaque).unwrap();
+            let secret = client_secret(&key_exchange, server.group, &server.opaque).unwrap();
             assert_eq!(secret.as_slice(), server.secret, "{:?}", server.group);
         }
     }
@@ -203,7 +204,8 @@ mod tests {
     #[test]
     fn a_share_of_the_wrong_length_is_refused() {
         let config = TlsConfig::new();
-        let hello = ClientHello::new(&config).unwrap();
+        let key_exchange = KeyExchange::generate().unwrap();
+        let hello = ClientHello::new(&config, &key_exchange).unwrap();
         for server in server_shares(&hello) {
             let mut bytes = server.opaque;
             let valid = bytes.len();
@@ -212,7 +214,7 @@ mod tests {
                 let Some(opaque) = bytes.get(..len) else {
                     continue;
                 };
-                let secret = client_secret(&hello.key_exchange, server.group, opaque);
+                let secret = client_secret(&key_exchange, server.group, opaque);
                 assert!(secret.is_none(), "{:?} with {len} bytes", server.group);
             }
         }

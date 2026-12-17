@@ -1,5 +1,6 @@
 use crate::config::{Certificate, PrivateKey, TlsCipherSuite, TlsContext};
 use crate::crypto::{TAG_LEN, TlsAead, TlsHash, certificate_verify_message};
+use crate::handshake::client_hello::ClientHello;
 use crate::handshake::{ClientHandshake, ServerHandshake};
 use crate::key_exchange::KeyExchange;
 use crate::key_schedule::{KeySchedule, ReadKeySchedule, WriteKeySchedule};
@@ -413,16 +414,17 @@ where
 {
     key_schedule.initialize_early_secret(config.psk.as_ref().map(|p| p.0))?;
     handshake.psk_identities = config.psk.as_ref().map_or(0, |p| p.1.len());
+    let key_exchange = KeyExchange::generate().map_err(|_| TlsError::CryptoError)?;
+    let client_hello = ClientHello::new(config, &key_exchange)?;
     let (write_key_schedule, read_key_schedule) = key_schedule.as_split();
-    let client_hello = ClientRecord::client_hello(config)?;
-    let slice = tx_buf.write_record(&client_hello, write_key_schedule, read_key_schedule)?;
+    let slice = tx_buf.write_record(
+        &ClientRecord::Handshake(ClientHandshake::ClientHello(client_hello), false),
+        write_key_schedule,
+        read_key_schedule,
+    )?;
+    handshake.key_exchange = Some(key_exchange);
 
-    if let ClientRecord::Handshake(ClientHandshake::ClientHello(client_hello), _) = client_hello {
-        handshake.key_exchange.replace(client_hello.key_exchange);
-        Ok((State::ServerHello, slice))
-    } else {
-        Err(TlsError::EncodeError)
-    }
+    Ok((State::ServerHello, slice))
 }
 
 fn process_server_hello<CipherSuite>(

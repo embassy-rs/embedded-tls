@@ -2,9 +2,8 @@ use crate::TlsError;
 use crate::application_data::ApplicationData;
 use crate::buffer::CryptoBuffer;
 use crate::change_cipher_spec::ChangeCipherSpec;
-use crate::config::{TlsCipherSuite, TlsConfig};
+use crate::config::TlsCipherSuite;
 use crate::content_types::ContentType;
-use crate::handshake::client_hello::ClientHello;
 use crate::handshake::{ClientHandshake, ServerHandshake};
 use crate::key_schedule::WriteKeySchedule;
 use crate::{
@@ -78,7 +77,7 @@ impl ClientRecordHeader {
     }
 }
 
-impl<'config, CipherSuite> ClientRecord<'config, '_, CipherSuite>
+impl<CipherSuite> ClientRecord<'_, '_, CipherSuite>
 where
     //N: ArrayLength<u8>,
     CipherSuite: TlsCipherSuite,
@@ -88,13 +87,6 @@ where
             ClientRecord::Handshake(_, encrypted) => ClientRecordHeader::Handshake(*encrypted),
             ClientRecord::Alert(_, encrypted) => ClientRecordHeader::Alert(*encrypted),
         }
-    }
-
-    pub fn client_hello(config: &'config TlsConfig<'config>) -> Result<Self, TlsError> {
-        Ok(ClientRecord::Handshake(
-            ClientHandshake::ClientHello(ClientHello::new(config)?),
-            false,
-        ))
     }
 
     pub fn close_notify(opened: bool) -> Self {

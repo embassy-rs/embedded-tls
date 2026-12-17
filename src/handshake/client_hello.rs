@@ -29,14 +29,17 @@ where
     pub(crate) config: &'config TlsConfig<'config>,
     random: Random,
     cipher_suite: PhantomData<CipherSuite>,
-    pub(crate) key_exchange: KeyExchange,
+    key_exchange: &'config KeyExchange,
 }
 
 impl<'config, CipherSuite> ClientHello<'config, CipherSuite>
 where
     CipherSuite: TlsCipherSuite,
 {
-    pub fn new(config: &'config TlsConfig<'config>) -> Result<Self, TlsError> {
+    pub fn new(
+        config: &'config TlsConfig<'config>,
+        key_exchange: &'config KeyExchange,
+    ) -> Result<Self, TlsError> {
         // RFC 9846, section 9.2: a ClientHello without a pre-shared key must offer signature
         // schemes, and a server that receives one without either aborts the handshake.
         if config.signature_schemes.is_empty() && config.psk.is_none() {
@@ -45,8 +48,6 @@ where
 
         let mut random = [0; 32];
         rng_fill_bytes(&mut random);
-
-        let key_exchange = KeyExchange::generate().map_err(|_| TlsError::CryptoError)?;
 
         Ok(Self {
             config,
@@ -271,7 +272,8 @@ pub(crate) mod tests {
 
     /// The extension types in the `ClientHello` that `config` produces, in order.
     fn extension_types(config: &TlsConfig) -> std::vec::Vec<u16> {
-        let hello = ClientHello::new(config).unwrap();
+        let key_exchange = KeyExchange::generate().unwrap();
+        let hello = ClientHello::new(config, &key_exchange).unwrap();
         extensions(&hello).into_iter().map(|(ty, _)| ty).collect()
     }
 
@@ -287,8 +289,9 @@ pub(crate) mod tests {
     fn client_hello_without_a_scheme_or_a_pre_shared_key_is_refused() {
         let mut config = TlsConfig::new();
         config.signature_schemes.clear();
+        let key_exchange = KeyExchange::generate().unwrap();
         assert!(matches!(
-            ClientHello::<Aes128GcmSha256>::new(&config),
+            ClientHello::<Aes128GcmSha256>::new(&config, &key_exchange),
             Err(TlsError::MissingPsk)
         ));
     }
