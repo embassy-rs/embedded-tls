@@ -90,7 +90,8 @@ where
             // empty list is malformed. A build without signature features is PSK-only.
             if !self.config.signature_schemes.is_empty() {
                 ClientHelloExtension::SignatureAlgorithms(SignatureAlgorithms {
-                    supported_signature_algorithms: self.config.signature_schemes.clone(),
+                    supported_signature_algorithms: Vec::from_slice(self.config.signature_schemes)
+                        .map_err(|_| TlsError::EncodeError)?,
                 })
                 .encode(buf)?;
             }
@@ -280,7 +281,7 @@ pub(crate) mod tests {
     #[test]
     fn signature_algorithms_is_left_out_when_no_scheme_is_enabled() {
         let mut config = TlsConfig::new().with_psk(&[0; 32], &[b"client"]);
-        config.signature_schemes.clear();
+        config.signature_schemes = &[];
         assert!(!extension_types(&config).contains(&(ExtensionType::SignatureAlgorithms as u16)));
     }
 
@@ -288,7 +289,7 @@ pub(crate) mod tests {
     #[test]
     fn client_hello_without_a_scheme_or_a_pre_shared_key_is_refused() {
         let mut config = TlsConfig::new();
-        config.signature_schemes.clear();
+        config.signature_schemes = &[];
         let key_exchange = KeyExchange::generate().unwrap();
         assert!(matches!(
             ClientHello::<Aes128GcmSha256>::new(&config, &key_exchange),
@@ -299,11 +300,7 @@ pub(crate) mod tests {
     #[test]
     fn signature_algorithms_is_sent_when_a_scheme_is_enabled() {
         let mut config = TlsConfig::new();
-        config.signature_schemes.clear();
-        config
-            .signature_schemes
-            .push(SignatureScheme::Ed25519)
-            .unwrap();
+        config.signature_schemes = &[SignatureScheme::Ed25519];
         assert!(extension_types(&config).contains(&(ExtensionType::SignatureAlgorithms as u16)));
     }
 

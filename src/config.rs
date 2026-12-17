@@ -120,6 +120,28 @@ where
     }
 }
 
+/// The schemes of the enabled signature features, which the verifiers can check.
+const SIGNATURE_SCHEMES: &[SignatureScheme] = &[
+    #[cfg(feature = "signature-rsa")]
+    SignatureScheme::RsaPkcs1Sha256,
+    #[cfg(feature = "signature-rsa")]
+    SignatureScheme::RsaPkcs1Sha384,
+    #[cfg(feature = "signature-rsa")]
+    SignatureScheme::RsaPkcs1Sha512,
+    #[cfg(feature = "signature-rsa")]
+    SignatureScheme::RsaPssRsaeSha256,
+    #[cfg(feature = "signature-rsa")]
+    SignatureScheme::RsaPssRsaeSha384,
+    #[cfg(feature = "signature-rsa")]
+    SignatureScheme::RsaPssRsaeSha512,
+    #[cfg(feature = "signature-p256")]
+    SignatureScheme::EcdsaSecp256r1Sha256,
+    #[cfg(feature = "signature-p384")]
+    SignatureScheme::EcdsaSecp384r1Sha384,
+    #[cfg(feature = "signature-ed25519")]
+    SignatureScheme::Ed25519,
+];
+
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[must_use = "TlsConfig does nothing unless consumed"]
@@ -127,7 +149,7 @@ pub struct TlsConfig<'a> {
     pub(crate) server_name: Option<&'a str>,
     pub(crate) alpn_protocols: Option<&'a [&'a [u8]]>,
     pub(crate) psk: Option<(&'a [u8], Vec<&'a [u8], 4>)>,
-    pub(crate) signature_schemes: Vec<SignatureScheme, 25>,
+    pub(crate) signature_schemes: &'a [SignatureScheme],
     pub(crate) max_fragment_length: Option<MaxFragmentLength>,
 }
 
@@ -381,73 +403,13 @@ impl<'a> TlsConfig<'a> {
     /// the server with a pre-shared key, set with [`TlsConfig::with_psk`]. Opening a connection
     /// without one fails with [`TlsError::MissingPsk`](crate::TlsError::MissingPsk).
     pub fn new() -> Self {
-        let mut config = Self {
-            signature_schemes: Vec::new(),
+        Self {
+            signature_schemes: SIGNATURE_SCHEMES,
             max_fragment_length: None,
             psk: None,
             server_name: None,
             alpn_protocols: None,
-        };
-
-        #[cfg(feature = "signature-rsa")]
-        {
-            config = config.enable_rsa_signatures();
         }
-
-        #[cfg(feature = "signature-p256")]
-        unwrap!(
-            config
-                .signature_schemes
-                .push(SignatureScheme::EcdsaSecp256r1Sha256)
-                .ok()
-        );
-        #[cfg(feature = "signature-p384")]
-        unwrap!(
-            config
-                .signature_schemes
-                .push(SignatureScheme::EcdsaSecp384r1Sha384)
-                .ok()
-        );
-        #[cfg(feature = "signature-ed25519")]
-        unwrap!(config.signature_schemes.push(SignatureScheme::Ed25519).ok());
-
-        config
-    }
-
-    /// Enable RSA ciphers even if they might not be supported.
-    #[cfg(feature = "signature-rsa")]
-    pub fn enable_rsa_signatures(mut self) -> Self {
-        unwrap!(
-            self.signature_schemes
-                .push(SignatureScheme::RsaPkcs1Sha256)
-                .ok()
-        );
-        unwrap!(
-            self.signature_schemes
-                .push(SignatureScheme::RsaPkcs1Sha384)
-                .ok()
-        );
-        unwrap!(
-            self.signature_schemes
-                .push(SignatureScheme::RsaPkcs1Sha512)
-                .ok()
-        );
-        unwrap!(
-            self.signature_schemes
-                .push(SignatureScheme::RsaPssRsaeSha256)
-                .ok()
-        );
-        unwrap!(
-            self.signature_schemes
-                .push(SignatureScheme::RsaPssRsaeSha384)
-                .ok()
-        );
-        unwrap!(
-            self.signature_schemes
-                .push(SignatureScheme::RsaPssRsaeSha512)
-                .ok()
-        );
-        self
     }
 
     /// Sets the name the server's certificate must match, a DNS name or an IP address.
