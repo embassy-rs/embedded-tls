@@ -54,6 +54,10 @@ async fn main() {
 ```
 */
 
+//! # Cargo features
+//!
+#![doc = document_features::document_features!()]
+
 // This mod MUST go first, so that the others see its macros.
 pub(crate) mod fmt;
 
