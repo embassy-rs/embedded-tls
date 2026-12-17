@@ -458,11 +458,11 @@ impl<'a> TlsConfig<'a> {
         self
     }
 
-    /// Configure ALPN protocol names to send in the ClientHello.
+    /// Configure ALPN protocol names to send in the `ClientHello`.
     ///
     /// The server will select one of the offered protocols and echo it back
-    /// in EncryptedExtensions. This is required for endpoints that multiplex
-    /// protocols on a single port (e.g. AWS IoT Core MQTT over port 443).
+    /// in `EncryptedExtensions`. This is required for endpoints that multiplex
+    /// protocols on a single port (e.g. AWS `IoT` Core MQTT over port 443).
     pub fn with_alpn(mut self, protocols: &'a [&'a [u8]]) -> Self {
         self.alpn_protocols = Some(protocols);
         self

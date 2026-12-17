@@ -134,12 +134,12 @@ pub(super) static ALL: &[&dyn SignatureVerificationAlgorithm] = &[
 /// Decodes an RSA public key of 2048 to 8192 bits, the sizes rustls-webpki's own RSA
 /// algorithms accept.
 #[cfg(feature = "rsa")]
-fn rsa_key(key: &[u8]) -> Result<rsa::RsaPublicKey, InvalidSignature> {
+fn rsa_key(key: &[u8]) -> Result<rsa::PublicKey, InvalidSignature> {
     use rsa::pkcs1::DecodeRsaPublicKey;
     use rsa::traits::PublicKeyParts;
 
-    let key = rsa::RsaPublicKey::from_pkcs1_der(key).map_err(|_| InvalidSignature)?;
-    if !(2048..=8192).contains(&key.n().bits()) {
+    let key = rsa::PublicKey::from_pkcs1_der(key).map_err(|_| InvalidSignature)?;
+    if !(2048..=8192).contains(&key.n().bit_width()) {
         return Err(InvalidSignature);
     }
     Ok(key)

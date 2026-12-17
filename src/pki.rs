@@ -29,6 +29,7 @@ use crate::der_certificate::{
 };
 #[cfg(feature = "rsa")]
 use crate::der_certificate::{RSA_PKCS1_SHA256, RSA_PKCS1_SHA384, RSA_PKCS1_SHA512};
+
 use crate::extensions::extension_data::signature_algorithms::SignatureScheme;
 use crate::handshake::{
     certificate::{
@@ -38,9 +39,15 @@ use crate::handshake::{
 };
 use crate::parse_buffer::ParseError;
 use core::marker::PhantomData;
-#[cfg(feature = "defmt")]
-use defmt::Debug2Format;
 use der::Decode;
+#[cfg(feature = "rsa")]
+use rsa::{
+    PublicKey,
+    pkcs1::DecodeRsaPublicKey,
+    pkcs1v15, pss,
+    sha2::{Sha256, Sha384, Sha512},
+    signature::Verifier,
+};
 
 pub struct CertificateNames {
     pub common_name: Option<heapless::String<HOSTNAME_MAXLEN>>,
@@ -129,14 +136,13 @@ where
         //
         // Validate that the end-entity certificate:
         // 1. Is valid
-        match now {
-            Some(time) => {
-                if !is_valid_at(&end_entity.decoded, time) {
-                    error!("End-entity certificate is outside of its validity period");
-                    return Err(TlsError::InvalidCertificate);
-                }
+        if let Some(time) = now {
+            if !is_valid_at(&end_entity.decoded, time) {
+                error!("End-entity certificate is outside of its validity period");
+                return Err(TlsError::InvalidCertificate);
             }
-            None => warn!("No time provided, could not check end-entity certificate's validity"),
+        } else {
+            warn!("No time provided, could not check end-entity certificate's validity");
         }
 
         // 2. Is certified by the CA
@@ -160,7 +166,7 @@ where
             names.common_name, names.san_dns_names
         );
 
-        if !tls_hostname_match(&names, &self.host) {
+        if !tls_hostname_match(&names, self.host.as_deref()) {
             error!(
                 "Hostname ({:?}) does not match certificate names (CN={:?}, SANs={:?})",
                 self.host, names.common_name, names.san_dns_names
@@ -191,12 +197,9 @@ fn verify_signature(
     certificate: &ServerCertificate,
     verify: &CertificateVerifyRef,
 ) -> Result<(), TlsError> {
-    let certificate =
-        if let Some(CertificateEntryRef::X509(certificate)) = certificate.entries.first() {
-            certificate
-        } else {
-            return Err(TlsError::DecodeError);
-        };
+    let Some(CertificateEntryRef::X509(certificate)) = certificate.entries.first() else {
+        return Err(TlsError::DecodeError);
+    };
 
     let certificate =
         DecodedCertificate::from_der(certificate).map_err(|_| TlsError::DecodeError)?;
@@ -221,56 +224,32 @@ fn verify_signature(
         SignatureScheme::Ed25519 => verify_ed25519(public_key, message, verify.signature).is_ok(),
         #[cfg(feature = "rsa")]
         SignatureScheme::RsaPssRsaeSha256 => {
-            use rsa::sha2::Sha256;
-            use rsa::{
-                PublicKey,
-                pkcs1::DecodeRsaPublicKey,
-                pss::{Signature, VerifyingKey},
-                signature::Verifier,
-            };
-
             let der_pubkey =
                 PublicKey::from_pkcs1_der(public_key).map_err(|_| TlsError::DecodeError)?;
-            let verifying_key = VerifyingKey::<Sha256>::from(der_pubkey);
+            let verifying_key = pss::VerifyingKey::<Sha256>::from(der_pubkey);
 
             let signature =
-                Signature::try_from(verify.signature).map_err(|_| TlsError::DecodeError)?;
+                pss::Signature::try_from(verify.signature).map_err(|_| TlsError::DecodeError)?;
             verifying_key.verify(message, &signature).is_ok()
         }
         #[cfg(feature = "rsa")]
         SignatureScheme::RsaPssRsaeSha384 => {
-            use rsa::sha2::Sha384;
-            use rsa::{
-                PublicKey,
-                pkcs1::DecodeRsaPublicKey,
-                pss::{Signature, VerifyingKey},
-                signature::Verifier,
-            };
-
             let der_pubkey =
                 PublicKey::from_pkcs1_der(public_key).map_err(|_| TlsError::DecodeError)?;
-            let verifying_key = VerifyingKey::<Sha384>::from(der_pubkey);
+            let verifying_key = pss::VerifyingKey::<Sha384>::from(der_pubkey);
 
             let signature =
-                Signature::try_from(verify.signature).map_err(|_| TlsError::DecodeError)?;
+                pss::Signature::try_from(verify.signature).map_err(|_| TlsError::DecodeError)?;
             verifying_key.verify(message, &signature).is_ok()
         }
         #[cfg(feature = "rsa")]
         SignatureScheme::RsaPssRsaeSha512 => {
-            use rsa::sha2::Sha512;
-            use rsa::{
-                PublicKey,
-                pkcs1::DecodeRsaPublicKey,
-                pss::{Signature, VerifyingKey},
-                signature::Verifier,
-            };
-
             let der_pubkey =
                 PublicKey::from_pkcs1_der(public_key).map_err(|_| TlsError::DecodeError)?;
-            let verifying_key = VerifyingKey::<Sha512>::from(der_pubkey);
+            let verifying_key = pss::VerifyingKey::<Sha512>::from(der_pubkey);
 
             let signature =
-                Signature::try_from(verify.signature).map_err(|_| TlsError::DecodeError)?;
+                pss::Signature::try_from(verify.signature).map_err(|_| TlsError::DecodeError)?;
             verifying_key.verify(message, &signature).is_ok()
         }
         _ => {
@@ -289,14 +268,14 @@ fn verify_signature(
     Ok(())
 }
 
-fn get_certificate_tlv_bytes<'a>(input: &[u8]) -> der::Result<&[u8]> {
+fn get_certificate_tlv_bytes(input: &[u8]) -> der::Result<&[u8]> {
     use der::{Decode, Reader, SliceReader};
 
     let mut reader = SliceReader::new(input)?;
     let top_header = der::Header::decode(&mut reader)?;
     top_header.tag().assert_eq(der::Tag::Sequence)?;
 
-    let header = der::Header::peek(&mut reader)?;
+    let header = der::Header::peek(&reader)?;
     header.tag().assert_eq(der::Tag::Sequence)?;
 
     reader.tlv_bytes()
@@ -320,7 +299,10 @@ impl<'a> ParsedCertificate<'a> {
     fn from_der(der: &'a [u8]) -> Result<Self, TlsError> {
         let decoded = DecodedCertificate::from_der(der).map_err(|err| {
             #[cfg(feature = "defmt")]
-            warn!("Failed to decode certificate: {:?}", Debug2Format(&err));
+            warn!(
+                "Failed to decode certificate: {:?}",
+                defmt::Debug2Format(&err)
+            );
             #[cfg(not(feature = "defmt"))]
             warn!("Failed to decode certificate: {:?}", err);
             TlsError::DecodeError
@@ -384,7 +366,7 @@ fn verify_certificate(
     let certificate_data = certificate.tbs_der;
 
     // Verifier's signature over certificate must verify with the verifier's public key
-    let verified = match certificate_parsed.signature_algorithm {
+    let verification_success = match certificate_parsed.signature_algorithm {
         #[cfg(feature = "p256")]
         ECDSA_SHA256 => {
             let signature = certificate_parsed
@@ -414,52 +396,27 @@ fn verify_certificate(
         }
         #[cfg(feature = "rsa")]
         a if a == RSA_PKCS1_SHA256 => {
-            use rsa::sha2::Sha256;
-            use rsa::{
-                pkcs1::DecodeRsaPublicKey,
-                pkcs1v15::{Signature, VerifyingKey},
-                signature::Verifier,
-            };
             let verifying_key = rsa::PublicKey::from_pkcs1_der(verifier_public_key)
-                .map(VerifyingKey::<Sha256>::new)
-                .map_err(|e| {
-                    #[cfg(feature = "defmt")]
-                    error!("VerifyingKey: {:?}", Debug2Format(&e));
-                    #[cfg(not(feature = "defmt"))]
-                    error!("VerifyingKey: {}", e);
-                    TlsError::DecodeError
-                })?;
+                .map(pkcs1v15::VerifyingKey::<Sha256>::new)
+                .map_err(|_| TlsError::DecodeError)?;
 
-            let signature = Signature::try_from(
+            let signature = pkcs1v15::Signature::try_from(
                 certificate_parsed
                     .signature
                     .as_bytes()
                     .ok_or(TlsError::ParseError(ParseError::InvalidData))?,
             )
-            .map_err(|e| {
-                #[cfg(feature = "defmt")]
-                error!("Signature: {:?}", Debug2Format(&e));
-                #[cfg(not(feature = "defmt"))]
-                error!("Signature: {}", e);
-                TlsError::ParseError(ParseError::InvalidData)
-            })?;
+            .map_err(|_| TlsError::ParseError(ParseError::InvalidData))?;
 
             verifying_key.verify(certificate_data, &signature).is_ok()
         }
         #[cfg(feature = "rsa")]
         a if a == RSA_PKCS1_SHA384 => {
-            use rsa::sha2::Sha384;
-            use rsa::{
-                pkcs1::DecodeRsaPublicKey,
-                pkcs1v15::{Signature, VerifyingKey},
-                signature::Verifier,
-            };
-
             let verifying_key = rsa::PublicKey::from_pkcs1_der(verifier_public_key)
-                .map(VerifyingKey::<Sha384>::new)
+                .map(pkcs1v15::VerifyingKey::<Sha384>::new)
                 .map_err(|_| TlsError::DecodeError)?;
 
-            let signature = Signature::try_from(
+            let signature = pkcs1v15::Signature::try_from(
                 certificate_parsed
                     .signature
                     .as_bytes()
@@ -471,18 +428,11 @@ fn verify_certificate(
         }
         #[cfg(feature = "rsa")]
         a if a == RSA_PKCS1_SHA512 => {
-            use rsa::sha2::Sha512;
-            use rsa::{
-                pkcs1::DecodeRsaPublicKey,
-                pkcs1v15::{Signature, VerifyingKey},
-                signature::Verifier,
-            };
-
             let verifying_key = rsa::PublicKey::from_pkcs1_der(verifier_public_key)
-                .map(VerifyingKey::<Sha512>::new)
+                .map(pkcs1v15::VerifyingKey::<Sha512>::new)
                 .map_err(|_| TlsError::DecodeError)?;
 
-            let signature = Signature::try_from(
+            let signature = pkcs1v15::Signature::try_from(
                 certificate_parsed
                     .signature
                     .as_bytes()
@@ -501,9 +451,10 @@ fn verify_certificate(
         }
     };
 
-    match verified {
-        true => Ok(CertificateVerification::Certifies),
-        false => Ok(CertificateVerification::DoesNotCertify),
+    if verification_success {
+        Ok(CertificateVerification::Certifies)
+    } else {
+        Ok(CertificateVerification::DoesNotCertify)
     }
 }
 
@@ -512,15 +463,9 @@ fn verify_certificate(
 /// Per RFC 6125 Section 6.4.4, if the certificate contains Subject Alternative
 /// Names (SANs), only the SANs are used for matching and the Common Name (CN)
 /// is ignored. If no SANs are present, the CN is used as a fallback.
-fn tls_hostname_match(
-    names: &CertificateNames,
-    hostname: &Option<heapless::String<HOSTNAME_MAXLEN>>,
-) -> bool {
-    let hostname = match hostname.as_ref() {
-        Some(h) => h,
-        None => {
-            return names.common_name.is_none() && names.san_dns_names.is_empty();
-        }
+fn tls_hostname_match(names: &CertificateNames, hostname: Option<&str>) -> bool {
+    let Some(hostname) = hostname else {
+        return names.common_name.is_none() && names.san_dns_names.is_empty();
     };
 
     for san in &names.san_dns_names {
@@ -568,7 +513,7 @@ fn tls_hostname_match_impl(cn: &[u8], host: &[u8]) -> bool {
             return false;
         }
         for i in 0..cn.len() {
-            if cn[i].to_ascii_lowercase() != host[i].to_ascii_lowercase() {
+            if !cn[i].eq_ignore_ascii_case(&host[i]) {
                 return false;
             }
         }
@@ -590,16 +535,8 @@ fn tls_hostname_match_impl(cn: &[u8], host: &[u8]) -> bool {
     }
 
     let suffix = &cn[2..];
-    let mut dot_idx = None;
-    for i in 0..host.len() {
-        if host[i] == b'.' {
-            dot_idx = Some(i);
-            break;
-        }
-    }
-    let dot_idx = match dot_idx {
-        Some(i) => i,
-        None => return false,
+    let Some(dot_idx) = host.iter().position(|b| *b == b'.') else {
+        return false;
     };
     let host_suffix = &host[dot_idx + 1..];
 
@@ -608,7 +545,7 @@ fn tls_hostname_match_impl(cn: &[u8], host: &[u8]) -> bool {
     }
 
     for i in 0..suffix.len() {
-        if suffix[i].to_ascii_lowercase() != host_suffix[i].to_ascii_lowercase() {
+        if !suffix[i].eq_ignore_ascii_case(&host_suffix[i]) {
             return false;
         }
     }

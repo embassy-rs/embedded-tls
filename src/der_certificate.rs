@@ -22,9 +22,9 @@ pub struct AlgorithmIdentifier<'a> {
 }
 
 #[cfg(feature = "defmt")]
-impl<'a> defmt::Format for AlgorithmIdentifier<'a> {
+impl defmt::Format for AlgorithmIdentifier<'_> {
     fn format(&self, fmt: defmt::Formatter) {
-        defmt::write!(fmt, "AlgorithmIdentifier:{}", &self.oid.as_bytes())
+        defmt::write!(fmt, "AlgorithmIdentifier:{}", &self.oid.as_bytes());
     }
 }
 
@@ -63,8 +63,10 @@ pub const RSA_PKCS1_SHA512: AlgorithmIdentifier = AlgorithmIdentifier {
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
 #[asn1(type = "INTEGER")]
 #[repr(u8)]
+#[derive(Default)]
 pub enum Version {
     /// Version 1 (default)
+    #[default]
     V1 = 0,
     /// Version 2
     V2 = 1,
@@ -75,12 +77,6 @@ pub enum Version {
 impl ValueOrd for Version {
     fn value_cmp(&self, other: &Self) -> der::Result<Ordering> {
         (*self as u8).value_cmp(&(*other as u8))
-    }
-}
-
-impl Default for Version {
-    fn default() -> Self {
-        Self::V1
     }
 }
 
@@ -99,14 +95,14 @@ pub struct AttributeTypeAndValue<'a> {
 }
 
 #[cfg(feature = "defmt")]
-impl<'a> defmt::Format for AttributeTypeAndValue<'a> {
+impl defmt::Format for AttributeTypeAndValue<'_> {
     fn format(&self, fmt: defmt::Formatter) {
         defmt::write!(
             fmt,
             "Attribute:{} Value:{}",
             &self.oid.as_bytes(),
             &self.value.value()
-        )
+        );
     }
 }
 
@@ -118,7 +114,7 @@ pub struct ExtensionIdAndValue<'a> {
 }
 
 #[cfg(feature = "defmt")]
-impl<'a> defmt::Format for ExtensionIdAndValue<'a> {
+impl defmt::Format for ExtensionIdAndValue<'_> {
     fn format(&self, fmt: defmt::Formatter) {
         defmt::write!(
             fmt,
@@ -126,7 +122,7 @@ impl<'a> defmt::Format for ExtensionIdAndValue<'a> {
             &self.extn_id.as_bytes(),
             &self.extn_value.value(),
             &self.critical,
-        )
+        );
     }
 }
 
@@ -144,10 +140,10 @@ impl defmt::Format for Time {
     fn format(&self, fmt: defmt::Formatter) {
         match self {
             Time::UtcTime(utc_time) => {
-                defmt::write!(fmt, "UtcTime:{}", utc_time.to_unix_duration())
+                defmt::write!(fmt, "UtcTime:{}", utc_time.to_unix_duration());
             }
             Time::GeneralTime(generalized_time) => {
-                defmt::write!(fmt, "GeneralTime:{}", generalized_time.to_unix_duration())
+                defmt::write!(fmt, "GeneralTime:{}", generalized_time.to_unix_duration());
             }
         }
     }
@@ -223,18 +219,17 @@ pub fn try_extract_subject_common_name(
 /// Extract DNS names from the Subject Alternative Name (SAN) extension.
 ///
 /// Parses the extensions field of a TBS certificate, locates the SAN
-/// extension (OID 2.5.29.17), and returns all GeneralName entries of
-/// type dNSName (tag [2] IMPLICIT IA5String).
+/// extension (OID 2.5.29.17), and returns all `GeneralName` entries of
+/// type dNSName (tag [2] IMPLICIT `IA5String`).
 ///
 /// Returns an empty vector if no SAN extension is present.
-pub fn extract_san_dns_names<'a>(
-    tbs: &TbsCertificate<'a>,
+pub fn extract_san_dns_names(
+    tbs: &TbsCertificate<'_>,
 ) -> Result<heapless::Vec<heapless::String<HOSTNAME_MAXLEN>, MAX_SAN_DNS_NAMES>, der::Error> {
     let mut dns_names = heapless::Vec::new();
 
-    let extensions_any = match &tbs.extensions {
-        Some(ext) => ext,
-        None => return Ok(dns_names),
+    let Some(extensions_any) = &tbs.extensions else {
+        return Ok(dns_names);
     };
 
     for elems in extensions_any.iter() {
