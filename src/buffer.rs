@@ -164,10 +164,6 @@ impl<'b> CryptoBuffer<'b> {
 
     pub(crate) fn offset(self, offset: usize) -> CryptoBuffer<'b> {
         let new_len = self.len + self.offset - offset;
-        /*info!(
-            "offset({}) len({}) -> offset({}), len({})",
-            self.offset, self.len, offset, new_len
-        );*/
         CryptoBuffer {
             buf: self.buf,
             len: new_len,

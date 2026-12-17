@@ -17,7 +17,6 @@ pub type Encrypted = bool;
 #[allow(clippy::large_enum_variant)]
 pub enum ClientRecord<'config, 'a, CipherSuite>
 where
-    // N: ArrayLength<u8>,
     CipherSuite: TlsCipherSuite,
 {
     Handshake(ClientHandshake<'config, 'a, CipherSuite>, Encrypted),
@@ -77,7 +76,6 @@ impl ClientRecordHeader {
 
 impl<CipherSuite> ClientRecord<'_, '_, CipherSuite>
 where
-    //N: ArrayLength<u8>,
     CipherSuite: TlsCipherSuite,
 {
     pub fn header(&self) -> ClientRecordHeader {
@@ -200,8 +198,6 @@ impl<'a, CipherSuite: TlsCipherSuite> ServerRecord<'a, CipherSuite> {
             )),
         }
     }
-
-    //pub fn parse<D: Digest>(buf: &[u8]) -> Result<Self, TlsError> {}
 }
 
 #[cfg(test)]

@@ -480,52 +480,48 @@ where
     let mut state = State::ServerVerify;
     decrypt_record(key_schedule.read_state(), record, |key_schedule, record| {
         match record {
-            ServerRecord::Handshake(server_handshake) => {
-                match server_handshake {
-                    ServerHandshake::EncryptedExtensions(_) => {}
-                    ServerHandshake::Certificate(certificate) => {
-                        if handshake.server_auth != ServerAuth::None {
-                            return Err(TlsError::InvalidHandshake);
-                        }
-                        let transcript = key_schedule.transcript_hash();
-                        verifier.verify_certificate(transcript, certificate)?;
-                        handshake.server_auth = ServerAuth::Certificate;
-                        debug!("Certificate verified!");
+            ServerRecord::Handshake(server_handshake) => match server_handshake {
+                ServerHandshake::EncryptedExtensions(_) => {}
+                ServerHandshake::Certificate(certificate) => {
+                    if handshake.server_auth != ServerAuth::None {
+                        return Err(TlsError::InvalidHandshake);
                     }
-                    ServerHandshake::CertificateVerify(verify) => {
-                        if handshake.server_auth != ServerAuth::Certificate {
-                            return Err(TlsError::InvalidHandshake);
-                        }
-                        verifier.verify_signature(verify)?;
-                        handshake.server_auth = ServerAuth::Signed;
-                        debug!("Signature verified!");
-                    }
-                    ServerHandshake::CertificateRequest(request) => {
-                        handshake.certificate_request.replace(request.try_into()?);
-                    }
-                    ServerHandshake::Finished(finished) => {
-                        if !matches!(handshake.server_auth, ServerAuth::Signed | ServerAuth::Psk) {
-                            warn!("Finished before the server authenticated");
-                            return Err(TlsError::InvalidHandshake);
-                        }
-                        if !key_schedule.verify_server_finished(&finished)? {
-                            warn!("Server signature verification failed");
-                            return Err(TlsError::InvalidSignature);
-                        }
-
-                        // trace!("server verified {}", verified);
-                        state = if handshake.certificate_request.is_some() {
-                            State::ClientCert
-                        } else {
-                            handshake
-                                .traffic_hash
-                                .replace(key_schedule.transcript_hash().clone());
-                            State::ClientFinished
-                        };
-                    }
-                    _ => return Err(TlsError::InvalidHandshake),
+                    let transcript = key_schedule.transcript_hash();
+                    verifier.verify_certificate(transcript, certificate)?;
+                    handshake.server_auth = ServerAuth::Certificate;
+                    debug!("Certificate verified!");
                 }
-            }
+                ServerHandshake::CertificateVerify(verify) => {
+                    if handshake.server_auth != ServerAuth::Certificate {
+                        return Err(TlsError::InvalidHandshake);
+                    }
+                    verifier.verify_signature(verify)?;
+                    handshake.server_auth = ServerAuth::Signed;
+                    debug!("Signature verified!");
+                }
+                ServerHandshake::CertificateRequest(request) => {
+                    handshake.certificate_request.replace(request.try_into()?);
+                }
+                ServerHandshake::Finished(finished) => {
+                    if !matches!(handshake.server_auth, ServerAuth::Signed | ServerAuth::Psk) {
+                        warn!("Finished before the server authenticated");
+                        return Err(TlsError::InvalidHandshake);
+                    }
+                    if !key_schedule.verify_server_finished(&finished)? {
+                        warn!("Server signature verification failed");
+                        return Err(TlsError::InvalidSignature);
+                    }
+                    state = if handshake.certificate_request.is_some() {
+                        State::ClientCert
+                    } else {
+                        handshake
+                            .traffic_hash
+                            .replace(key_schedule.transcript_hash().clone());
+                        State::ClientFinished
+                    };
+                }
+                _ => return Err(TlsError::InvalidHandshake),
+            },
             ServerRecord::ChangeCipherSpec(_) => {}
             _ => return Err(TlsError::InvalidRecord),
         }
