@@ -58,22 +58,19 @@ where
     }
 
     pub(crate) fn encode(&self, buf: &mut CryptoBuffer<'_>) -> Result<(), TlsError> {
-        buf.push_u16(LEGACY_VERSION)
-            .map_err(|_| TlsError::EncodeError)?;
-        buf.extend_from_slice(&self.random)
-            .map_err(|_| TlsError::EncodeError)?;
+        buf.push_u16(LEGACY_VERSION)?;
+        buf.extend_from_slice(&self.random)?;
 
         // session id (empty)
-        buf.push(0).map_err(|_| TlsError::EncodeError)?;
+        buf.push(0)?;
 
         // cipher suites (2+)
-        buf.push_u16(2).map_err(|_| TlsError::EncodeError)?;
-        buf.push_u16(CipherSuite::CODE_POINT)
-            .map_err(|_| TlsError::EncodeError)?;
+        buf.push_u16(2)?;
+        buf.push_u16(CipherSuite::CODE_POINT)?;
 
         // compression methods, 1 byte of 0
-        buf.push(1).map_err(|_| TlsError::EncodeError)?;
-        buf.push(0).map_err(|_| TlsError::EncodeError)?;
+        buf.push(1)?;
+        buf.push(0)?;
 
         // extensions (1+)
         buf.with_u16_length(|buf| {

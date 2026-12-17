@@ -96,8 +96,7 @@ where
     }
 
     pub(crate) fn encode(&self, buf: &mut CryptoBuffer<'_>) -> Result<(), TlsError> {
-        buf.push(self.handshake_type() as u8)
-            .map_err(|_| TlsError::EncodeError)?;
+        buf.push(self.handshake_type() as u8)?;
 
         buf.with_u24_length(|buf| self.encode_inner(buf))
     }

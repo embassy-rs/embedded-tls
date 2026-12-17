@@ -70,7 +70,6 @@ impl<'a> ClientKeyShare<'a> {
             buf.extend_from_slice(first)?;
             buf.extend_from_slice(second)
         })
-        .map_err(|_| TlsError::EncodeError)
     }
 }
 
@@ -117,7 +116,6 @@ impl<'a> KeyShareEntry<'a> {
         self.group.encode(buf)?;
 
         buf.with_u16_length(|buf| buf.extend_from_slice(self.opaque))
-            .map_err(|_| TlsError::EncodeError)
     }
 }
 

@@ -25,7 +25,7 @@ impl NameType {
     }
 
     pub fn encode(self, buf: &mut CryptoBuffer) -> Result<(), TlsError> {
-        buf.push(self as u8).map_err(|_| TlsError::EncodeError)
+        buf.push(self as u8)
     }
 }
 
@@ -59,7 +59,6 @@ impl<'a> ServerName<'a> {
         self.name_type.encode(buf)?;
 
         buf.with_u16_length(|buf| buf.extend_from_slice(self.name.as_bytes()))
-            .map_err(|_| TlsError::EncodeError)
     }
 }
 

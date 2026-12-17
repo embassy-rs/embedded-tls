@@ -25,7 +25,7 @@ impl ChangeCipherSpec {
 
     #[allow(dead_code, clippy::unused_self)]
     pub(crate) fn encode(self, buf: &mut CryptoBuffer<'_>) -> Result<(), TlsError> {
-        buf.push(1).map_err(|_| TlsError::EncodeError)?;
+        buf.push(1)?;
         Ok(())
     }
 }

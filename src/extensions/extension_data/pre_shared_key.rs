@@ -18,23 +18,20 @@ impl PreSharedKeyClientHello<'_> {
     pub fn encode(&self, buf: &mut CryptoBuffer) -> Result<(), TlsError> {
         buf.with_u16_length(|buf| {
             for identity in self.identities {
-                buf.with_u16_length(|buf| buf.extend_from_slice(identity))
-                    .map_err(|_| TlsError::EncodeError)?;
+                buf.with_u16_length(|buf| buf.extend_from_slice(identity))?;
 
                 // NOTE: No support for ticket age, set to 0 as recommended by RFC
-                buf.push_u32(0).map_err(|_| TlsError::EncodeError)?;
+                buf.push_u32(0)?;
             }
             Ok(())
-        })
-        .map_err(|_| TlsError::EncodeError)?;
+        })?;
 
         // NOTE: We encode binders later after computing the transcript.
         let binders_len = (1 + self.hash_size) * self.identities.len();
-        buf.push_u16(binders_len as u16)
-            .map_err(|_| TlsError::EncodeError)?;
+        buf.push_u16(binders_len as u16)?;
 
         for _ in 0..binders_len {
-            buf.push(0).map_err(|_| TlsError::EncodeError)?;
+            buf.push(0)?;
         }
 
         Ok(())
@@ -56,6 +53,5 @@ impl PreSharedKeyServerHello {
 
     pub fn encode(self, buf: &mut CryptoBuffer) -> Result<(), TlsError> {
         buf.push_u16(self.selected_identity)
-            .map_err(|_| TlsError::EncodeError)
     }
 }

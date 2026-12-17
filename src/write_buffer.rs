@@ -292,8 +292,7 @@ where
             return Ok(buf);
         }
 
-        buf.push(header.trailer_content_type() as u8)
-            .map_err(|_| TlsError::EncodeError)?;
+        buf.push(header.trailer_content_type() as u8)?;
 
         let mut buf = buf.offset(HEADER_SIZE);
         encrypt(write_key_schedule, &mut buf)?;

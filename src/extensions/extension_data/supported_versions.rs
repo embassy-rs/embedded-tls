@@ -11,7 +11,7 @@ pub struct ProtocolVersion(u16);
 
 impl ProtocolVersion {
     pub fn encode(self, buf: &mut CryptoBuffer) -> Result<(), TlsError> {
-        buf.push_u16(self.0).map_err(|_| TlsError::EncodeError)
+        buf.push_u16(self.0)
     }
 
     pub fn parse(buf: &mut ParseBuffer) -> Result<Self, ParseError> {

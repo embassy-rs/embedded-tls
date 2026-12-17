@@ -22,10 +22,8 @@ impl<H: TlsHash> Debug for PskBinder<H> {
 
 impl<H: TlsHash> PskBinder<H> {
     pub(crate) fn encode(&self, buf: &mut CryptoBuffer<'_>) -> Result<(), TlsError> {
-        buf.push(H::Output::LEN as u8)
-            .map_err(|_| TlsError::EncodeError)?;
-        buf.extend_from_slice(self.verify.as_ref())
-            .map_err(|_| TlsError::EncodeError)?;
+        buf.push(H::Output::LEN as u8)?;
+        buf.extend_from_slice(self.verify.as_ref())?;
         Ok(())
     }
 

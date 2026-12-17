@@ -68,10 +68,8 @@ impl ClientRecordHeader {
     }
 
     pub fn encode(self, buf: &mut CryptoBuffer) -> Result<(), TlsError> {
-        buf.push(self.header_content_type() as u8)
-            .map_err(|_| TlsError::EncodeError)?;
-        buf.extend_from_slice(&self.version())
-            .map_err(|_| TlsError::EncodeError)?;
+        buf.push(self.header_content_type() as u8)?;
+        buf.extend_from_slice(&self.version())?;
 
         Ok(())
     }

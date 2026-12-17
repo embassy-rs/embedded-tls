@@ -24,7 +24,7 @@ impl PskKeyExchangeMode {
     }
 
     fn encode(self, buf: &mut CryptoBuffer) -> Result<(), TlsError> {
-        buf.push(self as u8).map_err(|_| TlsError::EncodeError)
+        buf.push(self as u8)
     }
 }
 
