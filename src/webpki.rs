@@ -37,7 +37,14 @@ mod algorithms;
 /// The verifier keeps a copy of the server's own certificate until it checks the
 /// `CertificateVerify` signature, so `CERT_SIZE` must hold that certificate. The intermediates
 /// are not copied. A larger certificate fails with [`TlsError::OutOfMemory`] after the chain
-/// has been verified. The README shows how to measure the server's certificate.
+/// has been verified. Measure the server's certificate with
+/// `openssl s_client -connect example.com:443 </dev/null | openssl x509 -outform DER | wc -c`,
+/// and leave space for a renewed certificate.
+///
+/// The verifier matches the name from [`TlsConfig::with_server_name`], a DNS name or an IP
+/// address. Without a name, it refuses the certificate with [`TlsError::MissingServerName`].
+///
+/// [`TlsConfig::with_server_name`]: crate::TlsConfig::with_server_name
 pub struct CertVerifier<'a, CipherSuite, Clock, const CERT_SIZE: usize>
 where
     Clock: TlsClock,

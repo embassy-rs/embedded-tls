@@ -45,7 +45,7 @@ async fn main() {
     );
 
     // `InsecureNoVerify` skips server certificate verification, which is fine when using PSK or
-    // when just testing. Otherwise, pass a verifier, as "Verifying the server" above shows.
+    // when just testing. Otherwise, pass a verifier, as "Verifying the server" below shows.
     tls.open(TlsContext::new(&config, InsecureNoVerify))
         .await
         .expect("error establishing TLS connection");
@@ -53,6 +53,41 @@ async fn main() {
     println!("TLS session opened");
 }
 ```
+
+# Verifying the server
+
+Pass a certificate verifier to [`TlsContext::new`]:
+
+- `webpki::CertVerifier`, with the `webpki` feature, checks the server's chain against one
+  trusted root with rustls-webpki. It works without `std`.
+- `pki::CertVerifier`, with the `rustpki` feature, accepts only a server certificate that the
+  trusted root signed directly.
+- [`InsecureNoVerify`] skips verification. It is safe only when a pre-shared key authenticates
+  the server.
+
+The `signature-*` features choose the signatures that the verifier can check.
+
+```
+# #[cfg(not(all(feature = "webpki", feature = "std")))]
+# fn main() {}
+# #[cfg(all(feature = "webpki", feature = "std"))]
+# fn main() {
+use embedded_tls::webpki::CertVerifier;
+use embedded_tls::{Aes128GcmSha256, Certificate, TlsConfig, TlsContext};
+use std::time::SystemTime;
+
+// The trusted root certificate, DER encoded.
+# let root: &[u8] = &[];
+let config = TlsConfig::new().with_server_name("example.com");
+let verifier: CertVerifier<Aes128GcmSha256, SystemTime, 2048> =
+    CertVerifier::new(Certificate::X509(root));
+let context = TlsContext::new(&config, verifier);
+# let _ = context;
+# }
+```
+
+[`TlsConfig::with_server_name`] sets the name that the certificate must match. The verifier's
+`Clock` parameter gives the time for the certificate dates: see [`TlsClock`].
 */
 
 //! # Cargo features
