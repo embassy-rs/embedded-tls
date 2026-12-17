@@ -210,14 +210,12 @@ where
     }
 
     fn read_application_data(&mut self) -> Result<(), TlsError> {
-        let buf_ptr_range = self.record_reader.buf.as_ptr_range();
         let key_schedule = self.key_schedule.read_state();
         let record = self
             .record_reader
             .read_blocking(&mut self.delegate, key_schedule)?;
 
         let mut handler = DecryptedReadHandler {
-            source_buffer: buf_ptr_range,
             buffer_info: &mut self.decrypted,
             is_open: self.opened.get_mut(),
         };
@@ -236,7 +234,7 @@ where
         let slice = self.record_write_buf.write_record(
             &ClientRecord::close_notify(is_opened),
             write_key_schedule,
-            Some(read_key_schedule),
+            read_key_schedule,
         )?;
 
         self.delegate
@@ -377,14 +375,12 @@ where
     }
 
     fn read_application_data(&mut self) -> Result<(), TlsError> {
-        let buf_ptr_range = self.record_reader.buf.as_ptr_range();
         let record = self
             .record_reader
             .read_blocking(&mut self.delegate, self.key_schedule)?;
 
         let mut opened = self.opened.load(Ordering::Acquire);
         let mut handler = DecryptedReadHandler {
-            source_buffer: buf_ptr_range,
             buffer_info: self.decrypted,
             is_open: &mut opened,
         };

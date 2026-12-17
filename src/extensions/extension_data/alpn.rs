@@ -51,8 +51,7 @@ impl<'a> AlpnProtocolNameList<'a> {
         // Outer u16 length prefix for the ProtocolNameList
         buf.with_u16_length(|buf| {
             for protocol in &self.protocols {
-                buf.push(protocol.len() as u8)
-                    .map_err(|_| TlsError::EncodeError)?;
+                buf.push(protocol.len() as u8)?;
                 buf.extend_from_slice(protocol)?;
             }
             Ok(())

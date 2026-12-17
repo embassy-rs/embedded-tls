@@ -70,26 +70,6 @@ impl<'a> ClientKeyShare<'a> {
             buf.extend_from_slice(first)?;
             buf.extend_from_slice(second)
         })
-        .map_err(|_| TlsError::EncodeError)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "defmt", derive(defmt::Format))]
-pub struct KeyShareHelloRetryRequest {
-    pub selected_group: NamedGroup,
-}
-
-#[allow(dead_code)]
-impl KeyShareHelloRetryRequest {
-    pub fn parse(buf: &mut ParseBuffer) -> Result<Self, ParseError> {
-        Ok(Self {
-            selected_group: NamedGroup::parse(buf)?,
-        })
-    }
-
-    pub fn encode(&self, buf: &mut CryptoBuffer) -> Result<(), TlsError> {
-        self.selected_group.encode(buf)
     }
 }
 
@@ -117,7 +97,6 @@ impl<'a> KeyShareEntry<'a> {
         self.group.encode(buf)?;
 
         buf.with_u16_length(|buf| buf.extend_from_slice(self.opaque))
-            .map_err(|_| TlsError::EncodeError)
     }
 }
 

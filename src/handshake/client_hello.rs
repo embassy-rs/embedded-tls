@@ -29,14 +29,17 @@ where
     pub(crate) config: &'config TlsConfig<'config>,
     random: Random,
     cipher_suite: PhantomData<CipherSuite>,
-    pub(crate) key_exchange: KeyExchange,
+    key_exchange: &'config KeyExchange,
 }
 
 impl<'config, CipherSuite> ClientHello<'config, CipherSuite>
 where
     CipherSuite: TlsCipherSuite,
 {
-    pub fn new(config: &'config TlsConfig<'config>) -> Result<Self, TlsError> {
+    pub fn new(
+        config: &'config TlsConfig<'config>,
+        key_exchange: &'config KeyExchange,
+    ) -> Result<Self, TlsError> {
         // RFC 9846, section 9.2: a ClientHello without a pre-shared key must offer signature
         // schemes, and a server that receives one without either aborts the handshake.
         if config.signature_schemes.is_empty() && config.psk.is_none() {
@@ -45,8 +48,6 @@ where
 
         let mut random = [0; 32];
         rng_fill_bytes(&mut random);
-
-        let key_exchange = KeyExchange::generate().map_err(|_| TlsError::CryptoError)?;
 
         Ok(Self {
             config,
@@ -57,22 +58,19 @@ where
     }
 
     pub(crate) fn encode(&self, buf: &mut CryptoBuffer<'_>) -> Result<(), TlsError> {
-        buf.push_u16(LEGACY_VERSION)
-            .map_err(|_| TlsError::EncodeError)?;
-        buf.extend_from_slice(&self.random)
-            .map_err(|_| TlsError::EncodeError)?;
+        buf.push_u16(LEGACY_VERSION)?;
+        buf.extend_from_slice(&self.random)?;
 
         // session id (empty)
-        buf.push(0).map_err(|_| TlsError::EncodeError)?;
+        buf.push(0)?;
 
         // cipher suites (2+)
-        buf.push_u16(2).map_err(|_| TlsError::EncodeError)?;
-        buf.push_u16(CipherSuite::CODE_POINT)
-            .map_err(|_| TlsError::EncodeError)?;
+        buf.push_u16(2)?;
+        buf.push_u16(CipherSuite::CODE_POINT)?;
 
         // compression methods, 1 byte of 0
-        buf.push(1).map_err(|_| TlsError::EncodeError)?;
-        buf.push(0).map_err(|_| TlsError::EncodeError)?;
+        buf.push(1)?;
+        buf.push(0)?;
 
         // extensions (1+)
         buf.with_u16_length(|buf| {
@@ -89,7 +87,8 @@ where
             // empty list is malformed. A build without signature features is PSK-only.
             if !self.config.signature_schemes.is_empty() {
                 ClientHelloExtension::SignatureAlgorithms(SignatureAlgorithms {
-                    supported_signature_algorithms: self.config.signature_schemes.clone(),
+                    supported_signature_algorithms: Vec::from_slice(self.config.signature_schemes)
+                        .map_err(|_| TlsError::EncodeError)?,
                 })
                 .encode(buf)?;
             }
@@ -136,9 +135,9 @@ where
             // extensions MAY appear in any order, with the exception of
             // "pre_shared_key" which MUST be the last extension in
             // the ClientHello.
-            if let Some((_, identities)) = &self.config.psk {
+            if let Some((_, identities)) = self.config.psk {
                 ClientHelloExtension::PreSharedKey(PreSharedKeyClientHello {
-                    identities: identities.clone(),
+                    identities,
                     hash_size: HashOutput::<CipherSuite>::LEN,
                 })
                 .encode(buf)?;
@@ -210,7 +209,7 @@ where
         //
         // This causes a few issues since lengths must be correctly inside the payload,
         // but won't actually be added to the record buffer until the end.
-        if let Some((_, identities)) = &self.config.psk {
+        if let Some((_, identities)) = self.config.psk {
             let binders_len = identities.len() * (1 + HashOutput::<CipherSuite>::LEN);
 
             let binders_pos = enc_buf.len() - binders_len;
@@ -271,14 +270,15 @@ pub(crate) mod tests {
 
     /// The extension types in the `ClientHello` that `config` produces, in order.
     fn extension_types(config: &TlsConfig) -> std::vec::Vec<u16> {
-        let hello = ClientHello::new(config).unwrap();
+        let key_exchange = KeyExchange::generate().unwrap();
+        let hello = ClientHello::new(config, &key_exchange).unwrap();
         extensions(&hello).into_iter().map(|(ty, _)| ty).collect()
     }
 
     #[test]
     fn signature_algorithms_is_left_out_when_no_scheme_is_enabled() {
         let mut config = TlsConfig::new().with_psk(&[0; 32], &[b"client"]);
-        config.signature_schemes.clear();
+        config.signature_schemes = &[];
         assert!(!extension_types(&config).contains(&(ExtensionType::SignatureAlgorithms as u16)));
     }
 
@@ -286,9 +286,10 @@ pub(crate) mod tests {
     #[test]
     fn client_hello_without_a_scheme_or_a_pre_shared_key_is_refused() {
         let mut config = TlsConfig::new();
-        config.signature_schemes.clear();
+        config.signature_schemes = &[];
+        let key_exchange = KeyExchange::generate().unwrap();
         assert!(matches!(
-            ClientHello::<Aes128GcmSha256>::new(&config),
+            ClientHello::<Aes128GcmSha256>::new(&config, &key_exchange),
             Err(TlsError::MissingPsk)
         ));
     }
@@ -296,11 +297,7 @@ pub(crate) mod tests {
     #[test]
     fn signature_algorithms_is_sent_when_a_scheme_is_enabled() {
         let mut config = TlsConfig::new();
-        config.signature_schemes.clear();
-        config
-            .signature_schemes
-            .push(SignatureScheme::Ed25519)
-            .unwrap();
+        config.signature_schemes = &[SignatureScheme::Ed25519];
         assert!(extension_types(&config).contains(&(ExtensionType::SignatureAlgorithms as u16)));
     }
 

@@ -7,15 +7,6 @@ pub struct CryptoBuffer<'b> {
 }
 
 impl<'b> CryptoBuffer<'b> {
-    #[allow(dead_code)]
-    pub(crate) fn empty() -> Self {
-        Self {
-            buf: &mut [],
-            offset: 0,
-            len: 0,
-        }
-    }
-
     pub(crate) fn wrap(buf: &'b mut [u8]) -> Self {
         Self {
             buf,
@@ -30,6 +21,24 @@ impl<'b> CryptoBuffer<'b> {
             offset: 0,
             len: pos,
         }
+    }
+
+    /// A buffer that holds `buf[start..]`.
+    pub(crate) fn wrap_filled_from(buf: &'b mut [u8], start: usize) -> Self {
+        Self {
+            len: buf.len() - start,
+            buf,
+            offset: start,
+        }
+    }
+
+    /// The position of the first byte in the wrapped slice.
+    pub(crate) fn start(&self) -> usize {
+        self.offset
+    }
+
+    pub(crate) fn into_mut_slice(self) -> &'b mut [u8] {
+        &mut self.buf[self.offset..self.offset + self.len]
     }
 
     pub fn push(&mut self, b: u8) -> Result<(), TlsError> {
@@ -155,10 +164,6 @@ impl<'b> CryptoBuffer<'b> {
 
     pub(crate) fn offset(self, offset: usize) -> CryptoBuffer<'b> {
         let new_len = self.len + self.offset - offset;
-        /*info!(
-            "offset({}) len({}) -> offset({}), len({})",
-            self.offset, self.len, offset, new_len
-        );*/
         CryptoBuffer {
             buf: self.buf,
             len: new_len,

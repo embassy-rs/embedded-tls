@@ -3,7 +3,6 @@ use heapless::Vec;
 use crate::{
     TlsError,
     buffer::CryptoBuffer,
-    extensions::ExtensionType,
     parse_buffer::{ParseBuffer, ParseError},
 };
 
@@ -25,7 +24,7 @@ impl NameType {
     }
 
     pub fn encode(self, buf: &mut CryptoBuffer) -> Result<(), TlsError> {
-        buf.push(self as u8).map_err(|_| TlsError::EncodeError)
+        buf.push(self as u8)
     }
 }
 
@@ -59,7 +58,6 @@ impl<'a> ServerName<'a> {
         self.name_type.encode(buf)?;
 
         buf.with_u16_length(|buf| buf.extend_from_slice(self.name.as_bytes()))
-            .map_err(|_| TlsError::EncodeError)
     }
 }
 
@@ -85,9 +83,6 @@ impl<'a> ServerNameList<'a, 1> {
 }
 
 impl<'a, const N: usize> ServerNameList<'a, N> {
-    #[allow(dead_code)]
-    pub const EXTENSION_TYPE: ExtensionType = ExtensionType::ServerName;
-
     pub fn parse(buf: &mut ParseBuffer<'a>) -> Result<ServerNameList<'a, N>, ParseError> {
         let data_length = buf.read_u16()? as usize;
 

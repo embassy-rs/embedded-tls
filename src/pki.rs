@@ -299,11 +299,7 @@ impl<'a> ParsedCertificate<'a> {
     fn from_der(der: &'a [u8]) -> Result<Self, TlsError> {
         let decoded = DecodedCertificate::from_der(der).map_err(|err| {
             #[cfg(feature = "defmt")]
-            warn!(
-                "Failed to decode certificate: {:?}",
-                defmt::Debug2Format(&err)
-            );
-            #[cfg(not(feature = "defmt"))]
+            let err = defmt::Debug2Format(&err);
             warn!("Failed to decode certificate: {:?}", err);
             TlsError::DecodeError
         })?;

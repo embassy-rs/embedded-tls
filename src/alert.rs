@@ -112,10 +112,8 @@ impl Alert {
     }
 
     pub fn encode(&self, buf: &mut CryptoBuffer<'_>) -> Result<(), TlsError> {
-        buf.push(self.level as u8)
-            .map_err(|_| TlsError::EncodeError)?;
-        buf.push(self.description as u8)
-            .map_err(|_| TlsError::EncodeError)?;
+        buf.push(self.level as u8)?;
+        buf.push(self.description as u8)?;
         Ok(())
     }
 }

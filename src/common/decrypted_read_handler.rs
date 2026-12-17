@@ -1,12 +1,9 @@
-use core::ops::Range;
-
 use crate::{
     TlsError, alert::AlertDescription, common::decrypted_buffer_info::DecryptedBufferInfo,
     config::TlsCipherSuite, handshake::ServerHandshake, record::ServerRecord,
 };
 
 pub struct DecryptedReadHandler<'a> {
-    pub source_buffer: Range<*const u8>,
     pub buffer_info: &'a mut DecryptedBufferInfo,
     pub is_open: &'a mut bool,
 }
@@ -18,26 +15,8 @@ impl DecryptedReadHandler<'_> {
     ) -> Result<(), TlsError> {
         match record {
             ServerRecord::ApplicationData(data) => {
-                let slice = data.data.as_slice();
-                let slice_ptrs = slice.as_ptr_range();
-
-                debug_assert!(
-                    self.source_buffer.contains(&slice_ptrs.start)
-                        && self.source_buffer.contains(&slice_ptrs.end)
-                );
-
-                let offset = unsafe {
-                    // SAFETY: The assertion above ensures `slice` is a subslice of the read buffer.
-                    // This, in turn, ensures we don't violate safety constraints of `offset_from`.
-
-                    // TODO: We are only assuming here that the pointers are derived from the read
-                    // buffer. While this is reasonable, and we don't do any pointer magic,
-                    // it's not an invariant.
-                    slice_ptrs.start.offset_from(self.source_buffer.start) as usize
-                };
-
-                self.buffer_info.offset = offset;
-                self.buffer_info.len = slice.len();
+                self.buffer_info.offset = data.data.start();
+                self.buffer_info.len = data.data.len();
                 self.buffer_info.consumed = 0;
                 Ok(())
             }
@@ -69,11 +48,9 @@ mod tests {
 
     #[test]
     fn a_handshake_message_after_the_handshake_is_refused() {
-        let buf = [0; 16];
         let mut buffer_info = DecryptedBufferInfo::default();
         let mut is_open = true;
         let mut handler = DecryptedReadHandler {
-            source_buffer: buf.as_ptr_range(),
             buffer_info: &mut buffer_info,
             is_open: &mut is_open,
         };

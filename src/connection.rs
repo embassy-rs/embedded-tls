@@ -1,5 +1,6 @@
 use crate::config::{Certificate, PrivateKey, TlsCipherSuite, TlsContext};
 use crate::crypto::{TAG_LEN, TlsAead, TlsHash, certificate_verify_message};
+use crate::handshake::client_hello::ClientHello;
 use crate::handshake::{ClientHandshake, ServerHandshake};
 use crate::key_exchange::KeyExchange;
 use crate::key_schedule::{KeySchedule, ReadKeySchedule, WriteKeySchedule};
@@ -51,12 +52,7 @@ where
         crypto.decrypt(&nonce, header.data(), ciphertext, tag)?;
         app_data.truncate(ciphertext_len);
 
-        let padding = app_data
-            .as_slice()
-            .iter()
-            .enumerate()
-            .rfind(|(_, b)| **b != 0);
-        if let Some((index, _)) = padding {
+        if let Some(index) = app_data.as_slice().iter().rposition(|b| *b != 0) {
             app_data.truncate(index + 1);
         }
 
@@ -121,11 +117,8 @@ where
         len_bytes[1],
     ];
 
-    let tag = crypto
-        .encrypt(&nonce, &additional_data, buf.as_mut_slice())
-        .map_err(|_| TlsError::InvalidApplicationData)?;
+    let tag = crypto.encrypt(&nonce, &additional_data, buf.as_mut_slice())?;
     buf.extend_from_slice(&tag)
-        .map_err(|_| TlsError::InvalidApplicationData)
 }
 
 pub struct Handshake<CipherSuite>
@@ -328,7 +321,7 @@ where
         let tx = tx_buf.write_record(
             &ClientRecord::Alert(Alert { level, description }, false),
             write_key_schedule,
-            Some(read_key_schedule),
+            read_key_schedule,
         )?;
 
         respond_blocking(tx, transport, key_schedule)?;
@@ -370,7 +363,7 @@ where
         let tx = tx_buf.write_record(
             &ClientRecord::Alert(Alert { level, description }, false),
             write_key_schedule,
-            Some(read_key_schedule),
+            read_key_schedule,
         )?;
 
         respond(tx, transport, key_schedule).await?;
@@ -413,16 +406,17 @@ where
 {
     key_schedule.initialize_early_secret(config.psk.as_ref().map(|p| p.0))?;
     handshake.psk_identities = config.psk.as_ref().map_or(0, |p| p.1.len());
+    let key_exchange = KeyExchange::generate().map_err(|_| TlsError::CryptoError)?;
+    let client_hello = ClientHello::new(config, &key_exchange)?;
     let (write_key_schedule, read_key_schedule) = key_schedule.as_split();
-    let client_hello = ClientRecord::client_hello(config)?;
-    let slice = tx_buf.write_record(&client_hello, write_key_schedule, Some(read_key_schedule))?;
+    let slice = tx_buf.write_record(
+        &ClientRecord::Handshake(ClientHandshake::ClientHello(client_hello), false),
+        write_key_schedule,
+        read_key_schedule,
+    )?;
+    handshake.key_exchange = Some(key_exchange);
 
-    if let ClientRecord::Handshake(ClientHandshake::ClientHello(client_hello), _) = client_hello {
-        handshake.key_exchange.replace(client_hello.key_exchange);
-        Ok((State::ServerHello, slice))
-    } else {
-        Err(TlsError::EncodeError)
-    }
+    Ok((State::ServerHello, slice))
 }
 
 fn process_server_hello<CipherSuite>(
@@ -478,52 +472,48 @@ where
     let mut state = State::ServerVerify;
     decrypt_record(key_schedule.read_state(), record, |key_schedule, record| {
         match record {
-            ServerRecord::Handshake(server_handshake) => {
-                match server_handshake {
-                    ServerHandshake::EncryptedExtensions(_) => {}
-                    ServerHandshake::Certificate(certificate) => {
-                        if handshake.server_auth != ServerAuth::None {
-                            return Err(TlsError::InvalidHandshake);
-                        }
-                        let transcript = key_schedule.transcript_hash();
-                        verifier.verify_certificate(transcript, certificate)?;
-                        handshake.server_auth = ServerAuth::Certificate;
-                        debug!("Certificate verified!");
+            ServerRecord::Handshake(server_handshake) => match server_handshake {
+                ServerHandshake::EncryptedExtensions(_) => {}
+                ServerHandshake::Certificate(certificate) => {
+                    if handshake.server_auth != ServerAuth::None {
+                        return Err(TlsError::InvalidHandshake);
                     }
-                    ServerHandshake::CertificateVerify(verify) => {
-                        if handshake.server_auth != ServerAuth::Certificate {
-                            return Err(TlsError::InvalidHandshake);
-                        }
-                        verifier.verify_signature(verify)?;
-                        handshake.server_auth = ServerAuth::Signed;
-                        debug!("Signature verified!");
-                    }
-                    ServerHandshake::CertificateRequest(request) => {
-                        handshake.certificate_request.replace(request.try_into()?);
-                    }
-                    ServerHandshake::Finished(finished) => {
-                        if !matches!(handshake.server_auth, ServerAuth::Signed | ServerAuth::Psk) {
-                            warn!("Finished before the server authenticated");
-                            return Err(TlsError::InvalidHandshake);
-                        }
-                        if !key_schedule.verify_server_finished(&finished)? {
-                            warn!("Server signature verification failed");
-                            return Err(TlsError::InvalidSignature);
-                        }
-
-                        // trace!("server verified {}", verified);
-                        state = if handshake.certificate_request.is_some() {
-                            State::ClientCert
-                        } else {
-                            handshake
-                                .traffic_hash
-                                .replace(key_schedule.transcript_hash().clone());
-                            State::ClientFinished
-                        };
-                    }
-                    _ => return Err(TlsError::InvalidHandshake),
+                    let transcript = key_schedule.transcript_hash();
+                    verifier.verify_certificate(transcript, certificate)?;
+                    handshake.server_auth = ServerAuth::Certificate;
+                    debug!("Certificate verified!");
                 }
-            }
+                ServerHandshake::CertificateVerify(verify) => {
+                    if handshake.server_auth != ServerAuth::Certificate {
+                        return Err(TlsError::InvalidHandshake);
+                    }
+                    verifier.verify_signature(verify)?;
+                    handshake.server_auth = ServerAuth::Signed;
+                    debug!("Signature verified!");
+                }
+                ServerHandshake::CertificateRequest(request) => {
+                    handshake.certificate_request.replace(request.try_into()?);
+                }
+                ServerHandshake::Finished(finished) => {
+                    if !matches!(handshake.server_auth, ServerAuth::Signed | ServerAuth::Psk) {
+                        warn!("Finished before the server authenticated");
+                        return Err(TlsError::InvalidHandshake);
+                    }
+                    if !key_schedule.verify_server_finished(&finished)? {
+                        warn!("Server signature verification failed");
+                        return Err(TlsError::InvalidSignature);
+                    }
+                    state = if handshake.certificate_request.is_some() {
+                        State::ClientCert
+                    } else {
+                        handshake
+                            .traffic_hash
+                            .replace(key_schedule.transcript_hash().clone());
+                        State::ClientFinished
+                    };
+                }
+                _ => return Err(TlsError::InvalidHandshake),
+            },
             ServerRecord::ChangeCipherSpec(_) => {}
             _ => return Err(TlsError::InvalidRecord),
         }
@@ -565,7 +555,7 @@ where
         .write_record(
             &ClientRecord::Handshake(ClientHandshake::ClientCert(certificate), true),
             write_key_schedule,
-            Some(read_key_schedule),
+            read_key_schedule,
         )
         .map(|slice| (next_state, slice))
 }
@@ -617,7 +607,7 @@ where
     let (write_key_schedule, read_key_schedule) = key_schedule.as_split();
 
     buffer
-        .write_record(&record, write_key_schedule, Some(read_key_schedule))
+        .write_record(&record, write_key_schedule, read_key_schedule)
         .map(|slice| (result, slice))
 }
 
@@ -637,7 +627,7 @@ where
     buffer.write_record(
         &ClientRecord::Handshake(ClientHandshake::Finished(client_finished), true),
         write_key_schedule,
-        Some(read_key_schedule),
+        read_key_schedule,
     )
 }
 

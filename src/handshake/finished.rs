@@ -32,8 +32,7 @@ impl<H: TlsHash> Finished<H> {
     }
 
     pub(crate) fn encode(&self, buf: &mut CryptoBuffer<'_>) -> Result<(), TlsError> {
-        buf.extend_from_slice(self.verify.as_ref())
-            .map_err(|_| TlsError::EncodeError)?;
+        buf.extend_from_slice(self.verify.as_ref())?;
         Ok(())
     }
 }

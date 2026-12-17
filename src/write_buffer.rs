@@ -105,7 +105,7 @@ impl<'a> WriteBuffer<'a> {
         &mut self,
         record: &ClientRecord<CipherSuite>,
         write_key_schedule: &mut WriteKeySchedule<CipherSuite>,
-        read_key_schedule: Option<&mut ReadKeySchedule<CipherSuite>>,
+        read_key_schedule: &mut ReadKeySchedule<CipherSuite>,
     ) -> Result<&[u8], TlsError>
     where
         CipherSuite: TlsCipherSuite,
@@ -292,8 +292,7 @@ where
             return Ok(buf);
         }
 
-        buf.push(header.trailer_content_type() as u8)
-            .map_err(|_| TlsError::EncodeError)?;
+        buf.push(header.trailer_content_type() as u8)?;
 
         let mut buf = buf.offset(HEADER_SIZE);
         encrypt(write_key_schedule, &mut buf)?;
@@ -327,7 +326,7 @@ fn write_record<'a, CipherSuite>(
     current_header: &mut Option<ClientRecordHeader>,
     record: &ClientRecord<CipherSuite>,
     write_key_schedule: &mut WriteKeySchedule<CipherSuite>,
-    read_key_schedule: Option<&mut ReadKeySchedule<CipherSuite>>,
+    read_key_schedule: &mut ReadKeySchedule<CipherSuite>,
 ) -> Result<&'a [u8], TlsError>
 where
     CipherSuite: TlsCipherSuite,
@@ -341,11 +340,11 @@ where
         let mut buf = buf.forward();
         record.encode_payload(&mut buf)?;
 
-        let transcript = read_key_schedule
-            .ok_or(TlsError::InternalError)?
-            .transcript_hash();
-
-        record.finish_record(&mut buf, transcript, write_key_schedule)?;
+        record.finish_record(
+            &mut buf,
+            read_key_schedule.transcript_hash(),
+            write_key_schedule,
+        )?;
         Ok(buf.rewind())
     })?;
     close_record(buffer, pos, current_header, write_key_schedule)
