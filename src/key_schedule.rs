@@ -7,13 +7,13 @@ pub type HashOutput<CipherSuite> = <<CipherSuite as TlsCipherSuite>::Hash as Tls
 pub type KeyArray<CipherSuite> = <<CipherSuite as TlsCipherSuite>::Cipher as TlsAead>::Key;
 pub type IvArray = [u8; NONCE_LEN];
 
-// longest label is 12b -> buf <= 2 + 1 + 6 + longest + 1 + hash_out = hash_out + 22.
-#[cfg(not(feature = "exporter"))]
-const LABEL_BUFFER_LEN: usize = 48 + 22;
-
-// Exporter labels are chosen by the caller (e.g. "EXPORTER-network-time-security" is 30 bytes), so allow 40 more.
-#[cfg(feature = "exporter")]
-const LABEL_BUFFER_LEN: usize = 48 + 22 + 40;
+const LABEL_BUFFER_LEN: usize = if cfg!(not(feature = "exporter")) {
+    // longest label is 12b -> buf <= 2 + 1 + 6 + longest + 1 + hash_out = hash_out + 22.
+    48 + 22
+} else {
+    // Exporter labels are chosen by the caller (e.g. "EXPORTER-network-time-security" is 30 bytes), so allow 40 more.
+    48 + 22 + 40
+};
 
 enum Secret<CipherSuite>
 where

@@ -146,8 +146,7 @@ fn algorithm(
 /// Logs why rustls-webpki refused a certificate or a signature, and returns `error` as `mapped`.
 fn refused(error: &webpki::Error, mapped: TlsError) -> TlsError {
     #[cfg(feature = "defmt")]
-    warn!("rustls-webpki refused: {:?}", Debug2Format(error));
-    #[cfg(not(feature = "defmt"))]
+    let error = Debug2Format(error);
     warn!("rustls-webpki refused: {:?}", error);
     mapped
 }
