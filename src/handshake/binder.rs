@@ -26,9 +26,4 @@ impl<H: TlsHash> PskBinder<H> {
         buf.extend_from_slice(self.verify.as_ref())?;
         Ok(())
     }
-
-    #[allow(dead_code)]
-    pub fn len() -> usize {
-        H::Output::LEN
-    }
 }

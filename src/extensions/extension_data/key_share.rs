@@ -75,25 +75,6 @@ impl<'a> ClientKeyShare<'a> {
 
 #[derive(Debug, Clone, PartialEq)]
 #[cfg_attr(feature = "defmt", derive(defmt::Format))]
-pub struct KeyShareHelloRetryRequest {
-    pub selected_group: NamedGroup,
-}
-
-#[allow(dead_code)]
-impl KeyShareHelloRetryRequest {
-    pub fn parse(buf: &mut ParseBuffer) -> Result<Self, ParseError> {
-        Ok(Self {
-            selected_group: NamedGroup::parse(buf)?,
-        })
-    }
-
-    pub fn encode(&self, buf: &mut CryptoBuffer) -> Result<(), TlsError> {
-        self.selected_group.encode(buf)
-    }
-}
-
-#[derive(Debug, Clone, PartialEq)]
-#[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub struct KeyShareEntry<'a> {
     pub(crate) group: NamedGroup,
     pub(crate) opaque: &'a [u8],
