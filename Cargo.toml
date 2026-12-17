@@ -68,7 +68,9 @@ rustpki = []
 #!
 #! The client offers the algorithms of the enabled features, and can sign with them for client
 #! authentication. Without any of them, the client can only use a pre-shared key. Each one except
-#! `signature-rsa` needs an `embassy-crypto` driver.
+#! `signature-rsa` needs an `embassy-crypto` driver for its algorithm, such as
+#! `embassy-crypto-rustcrypto` with its `embassy-crypto-p256-ecdsa` feature for `signature-p256`.
+#! Without one, the link fails with an undefined symbol.
 
 ## ECDSA over P-256 with SHA-256.
 signature-p256 = []

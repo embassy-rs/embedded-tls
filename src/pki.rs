@@ -56,7 +56,7 @@ pub struct CertificateNames {
 
 /// Verifies that the trusted root signed the server's certificate directly, with code written
 /// for this crate on `RustCrypto`. It checks no chain, and ignores the other certificates the
-/// server sends.
+/// server sends. It matches DNS names only, not IP addresses.
 ///
 /// The verifier keeps a copy of the whole Certificate message until it checks the
 /// `CertificateVerify` signature, so `CERT_SIZE` must hold every certificate the server sends.

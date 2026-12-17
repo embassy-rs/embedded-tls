@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A server name that is an IP address is not sent as SNI. The `webpki` verifier checks it against the certificate's IP addresses.
 - `webpki`'s `set_hostname_verification` refuses unparseable host names.
 - The `webpki` verifier keeps only the server's own certificate after verifying the chain, so `CERT_SIZE` needs to hold that certificate, not the whole chain.
-- The `rustpki` verifier accepts only a server certificate the trusted root signed directly, and ignores the rest of the chain. A chain through an intermediate needs the `webpki` verifier.
+- The `rustpki` verifier accepts only a server certificate the trusted root signed directly, and ignores the rest of the chain. A chain through an intermediate needs the `webpki` verifier, which takes the same generics and constructor.
 - The `rustpki` verifier returns `TlsError::DecodeError` for a `CertificateVerify` that claims `rsa_pss_rsae_sha256` for a non-RSA key, rather than panicking.
 - `TlsClock::now()` returning `None` means the device does not know the time. Both verifiers then skip the certificate dates, and the `webpki` verifier logs a warning.
 - Renamed `NoClock` to `InsecureIgnoreDates`. `NoClock` remains as a deprecated alias.
