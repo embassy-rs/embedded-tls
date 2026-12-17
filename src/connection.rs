@@ -122,11 +122,8 @@ where
         len_bytes[1],
     ];
 
-    let tag = crypto
-        .encrypt(&nonce, &additional_data, buf.as_mut_slice())
-        .map_err(|_| TlsError::InvalidApplicationData)?;
+    let tag = crypto.encrypt(&nonce, &additional_data, buf.as_mut_slice())?;
     buf.extend_from_slice(&tag)
-        .map_err(|_| TlsError::InvalidApplicationData)
 }
 
 pub struct Handshake<CipherSuite>
