@@ -185,32 +185,29 @@ impl<'a, CipherSuite: TlsCipherSuite> ServerRecord<'a, CipherSuite> {
 
     pub fn decode(
         header: RecordHeader,
-        data: &'a mut [u8],
+        data: CryptoBuffer<'a>,
         digest: &mut CipherSuite::Hash,
     ) -> Result<ServerRecord<'a, CipherSuite>, TlsError> {
         assert_eq!(header.content_length(), data.len());
         match header.content_type() {
             ContentType::Invalid => Err(TlsError::Unimplemented),
             ContentType::ChangeCipherSpec => Ok(ServerRecord::ChangeCipherSpec(
-                ChangeCipherSpec::read(data)?,
+                ChangeCipherSpec::read(data.into_mut_slice())?,
             )),
             ContentType::Alert => {
-                let mut parse = ParseBuffer::new(data);
+                let mut parse = ParseBuffer::new(data.into_mut_slice());
                 let alert = Alert::parse(&mut parse)?;
                 Ok(ServerRecord::Alert(alert))
             }
             ContentType::Handshake => {
-                let mut parse = ParseBuffer::new(data);
+                let mut parse = ParseBuffer::new(data.into_mut_slice());
                 Ok(ServerRecord::Handshake(ServerHandshake::read(
                     &mut parse, digest,
                 )?))
             }
-            ContentType::ApplicationData => {
-                let buf = CryptoBuffer::wrap_with_pos(data, data.len());
-                Ok(ServerRecord::ApplicationData(ApplicationData::new(
-                    buf, header,
-                )))
-            }
+            ContentType::ApplicationData => Ok(ServerRecord::ApplicationData(
+                ApplicationData::new(data, header),
+            )),
         }
     }
 

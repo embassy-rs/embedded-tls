@@ -4,6 +4,7 @@ use embedded_io_async::Read as AsyncRead;
 
 use crate::{
     TlsError,
+    buffer::CryptoBuffer,
     config::TlsCipherSuite,
     record::{RecordHeader, ServerRecord},
 };
@@ -255,14 +256,14 @@ fn consume<'m, CipherSuite: TlsCipherSuite>(
     header: RecordHeader,
     digest: &mut CipherSuite::Hash,
 ) -> Result<ServerRecord<'m, CipherSuite>, TlsError> {
+    let start = *decoded;
     let content_len = header.content_length();
-
-    let slice = &mut buf[*decoded..][..content_len];
 
     *decoded += content_len;
     *pending -= content_len;
 
-    ServerRecord::decode(header, slice, digest)
+    let data = CryptoBuffer::wrap_filled_from(&mut buf[..*decoded], start);
+    ServerRecord::decode(header, data, digest)
 }
 
 fn ensure_contiguous(

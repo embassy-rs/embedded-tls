@@ -32,6 +32,24 @@ impl<'b> CryptoBuffer<'b> {
         }
     }
 
+    /// A buffer that holds `buf[start..]`.
+    pub(crate) fn wrap_filled_from(buf: &'b mut [u8], start: usize) -> Self {
+        Self {
+            len: buf.len() - start,
+            buf,
+            offset: start,
+        }
+    }
+
+    /// The position of the first byte in the wrapped slice.
+    pub(crate) fn start(&self) -> usize {
+        self.offset
+    }
+
+    pub(crate) fn into_mut_slice(self) -> &'b mut [u8] {
+        &mut self.buf[self.offset..self.offset + self.len]
+    }
+
     pub fn push(&mut self, b: u8) -> Result<(), TlsError> {
         if self.space() > 0 {
             self.buf[self.offset + self.len] = b;
