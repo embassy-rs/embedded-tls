@@ -125,25 +125,25 @@ mod tests {
     /// alongside a known one still negotiates.
     #[test]
     fn then_unknown_groups_are_skipped_and_known_ones_kept() {
+        const EXPECTED_RETAINED: usize = 1;
         // list length, then: unknown (0xFAFA), X25519 (0x001D), unknown (0xABCD).
         let bytes = [0x00, 0x06, 0xFA, 0xFA, 0x00, 0x1D, 0xAB, 0xCD];
         let mut buf = ParseBuffer::new(&bytes);
 
         let groups = SupportedGroups::<8>::parse(&mut buf).expect("unknown groups are skipped");
 
-        const EXPECTED_RETAINED: usize = 1;
         assert_eq!(groups.supported_groups.len(), EXPECTED_RETAINED);
         assert_eq!(groups.supported_groups[0], NamedGroup::X25519);
     }
 
     #[test]
     fn then_a_list_of_only_unknown_groups_parses_as_empty() {
+        const EXPECTED_RETAINED: usize = 0;
         let bytes = [0x00, 0x04, 0xFA, 0xFA, 0xAB, 0xCD];
         let mut buf = ParseBuffer::new(&bytes);
 
         let groups = SupportedGroups::<8>::parse(&mut buf).expect("parses");
 
-        const EXPECTED_RETAINED: usize = 0;
         assert_eq!(groups.supported_groups.len(), EXPECTED_RETAINED);
     }
 }
