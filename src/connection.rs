@@ -56,8 +56,11 @@ where
             app_data.truncate(index + 1);
         }
 
-        let content_type =
-            ContentType::of(*app_data.as_slice().last().unwrap()).ok_or(TlsError::InvalidRecord)?;
+        let content_type = app_data
+            .as_slice()
+            .last()
+            .and_then(|b| ContentType::of(*b))
+            .ok_or(TlsError::InvalidRecord)?;
 
         trace!("Decrypting: content type = {:?}", content_type);
 
@@ -656,6 +659,7 @@ mod tests {
     use crate::config::{Aes128GcmSha256, CertificateVerifyRef, InsecureNoVerify};
     #[cfg(feature = "key-share-p256")]
     use crate::handshake::server_hello::ServerHello;
+    use crate::record::RecordHeader;
 
     type Suite = Aes128GcmSha256;
 
@@ -903,5 +907,27 @@ mod tests {
             matches!(result, Err(TlsError::InvalidHandshake)),
             "{result:?}"
         );
+    }
+
+    #[test]
+    fn a_record_without_a_content_type_is_refused() {
+        let (mut handshake, mut key_schedule) = after_server_hello();
+        let header = RecordHeader::decode([0x17, 0x03, 0x03, 0x00, TAG_LEN as u8]).unwrap();
+        let read_state = key_schedule.read_state();
+        let cipher = <<Suite as TlsCipherSuite>::Cipher as TlsAead>::new(read_state.get_key());
+        let mut data = cipher
+            .encrypt(&read_state.get_nonce(), header.data(), &mut [])
+            .unwrap();
+        let record = ServerRecord::ApplicationData(ApplicationData::new(
+            CryptoBuffer::wrap_with_pos(&mut data, TAG_LEN),
+            header,
+        ));
+        let result = process_server_verify(
+            &mut handshake,
+            &mut key_schedule,
+            &mut InsecureNoVerify,
+            record,
+        );
+        assert!(matches!(result, Err(TlsError::InvalidRecord)), "{result:?}");
     }
 }
