@@ -412,6 +412,12 @@ impl<'a> TlsConfig<'a> {
         }
     }
 
+    /// Sets the signature schemes to offer.
+    pub fn with_signature_schemes(mut self, schemes: &'a [SignatureScheme]) -> Self {
+        self.signature_schemes = schemes;
+        self
+    }
+
     /// Sets the name the server's certificate must match, a DNS name or an IP address.
     ///
     /// It is sent as SNI, unless it is an IP address (RFC 6066, section 3). The verifiers refuse a
