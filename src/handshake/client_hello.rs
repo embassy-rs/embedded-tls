@@ -302,6 +302,19 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn the_schemes_of_the_caller_replace_those_of_the_features() {
+        let config = TlsConfig::new()
+            .with_signature_schemes(&[SignatureScheme::RsaPssRsaeSha256, SignatureScheme::Ed25519]);
+        let key_exchange = KeyExchange::generate().unwrap();
+        let hello = ClientHello::new(&config, &key_exchange).unwrap();
+        let (_, offered) = extensions(&hello)
+            .into_iter()
+            .find(|(ty, _)| *ty == ExtensionType::SignatureAlgorithms as u16)
+            .unwrap();
+        assert_eq!(offered, [0, 4, 0x08, 0x04, 0x08, 0x07]);
+    }
+
+    #[test]
     fn a_dns_server_name_is_sent_as_sni() {
         for name in ["example.com", "123.example.com", "1e100.net"] {
             let config = TlsConfig::new().with_server_name(name);
